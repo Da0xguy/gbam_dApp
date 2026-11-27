@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getNgnUsdRate, ngnToUsdc } from "@/lib/rate";
+import {
+  buildSolanaPayUrl,
+  GBAM_TREASURY_ADDRESS,
+  generatePaymentReference,
+  resolveSnsOrAddress,
+} from "@/lib/solana";
+import type { StablecoinAsset } from "@/lib/types";
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json()) as {
+      amountNgn?: number;
+      type?: "airtime" | "send" | "crosschain" | "cashout";
+      asset?: StablecoinAsset;
+      recipient?: string;
+      memo?: string;
+    };
+
+    const amountNgn = Number(body.amountNgn);
+    if (!Number.isFinite(amountNgn) || amountNgn < 50 || amountNgn > 5_000_000) {
+      return NextResponse.json(
+        { error: "Enter an amount between ₦50 and ₦5,000,000." },
+        { status: 400 }
+      );
+    }
+
+    const type = body.type ?? "airtime";
+    const asset: StablecoinAsset = body.asset === "USDG" ? "USDG" : "USDC";
+    const rate = await getNgnUsdRate();
+    const amountUsdc = ngnToUsdc(amountNgn, rate.effectiveRateNgn);
+    const reference = await generatePaymentReference();
+
+    let recipientAddress = GBAM_TREASURY_ADDRESS;
+    let recipientLabel = "gbam.sol";
+    if (type === "send" && body.recipient) {
+      const resolved = await resolveSnsOrAddress(body.recipient);
+      if (!resolved) {
+        return NextResponse.json(
+          { error: "Recipient @gbam.sol handle or Solana address could not be resolved." },
+          { status: 404 }
+        );
+      }
+      recipientAddress = resolved.address;
+      recipientLabel = resolved.domain;
+    }
+
+    const solanaPayUrl = buildSolanaPayUrl({
+      recipient: recipientAddress,
+      amount: amountUsdc,
+      asset,
+      reference,
+      label: "gbam",
+      message:
+        type === "airtime"
+          ? `Airtime ₦${amountNgn.toLocaleString("en-NG")}`
+          : `Transfer to ${recipientLabel}`,
+      memo: body.memo?.slice(0, 64),
+    });
+
+    return NextResponse.json({
+      quoteId: `qt_${reference.slice(0, 10)}`,
+      amountNgn,
+      amountUsdc,
+      asset,
+      rate,
+      feeSponsoredBy: "Kora Relayer",
+      networkFeeUsdc: 0,
+      reference,
+      recipientAddress,
+      recipientLabel,
+      solanaPayUrl,
+      expiresAt: new Date(Date.now() + 90_000).toISOString(),
+    });
+  } catch {
+    return NextResponse.json({ error: "Invalid quote request." }, { status: 400 });
+  }
+}

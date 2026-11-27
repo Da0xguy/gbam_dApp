@@ -1,0 +1,6 @@
+{
+  "name": "gbam",
+  "description": "Send naira. Gbam. Money wey dey land gbam. Zero fees. Gbam. A Solana-native, non-custodial stablecoin account with balances and spending in naira.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
