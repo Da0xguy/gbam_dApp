@@ -315,7 +315,7 @@ export function LandingExperience() {
                 </span>
               </div>
 
-              <h1 className="max-w-[18ch] text-balance text-[clamp(30px,5.1vw,64px)] font-semibold leading-[1.02] tracking-[-0.035em] text-ink dark:text-white">
+              <h1 className="landing-hero-heading max-w-[18ch] text-balance text-[clamp(30px,5.1vw,64px)] font-bold leading-[1.02] tracking-[-0.045em] text-ink dark:text-white">
                 {panel.headline}
               </h1>
 

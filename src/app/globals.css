@@ -76,6 +76,10 @@
   transform-origin: center;
 }
 
+.landing-hero-heading {
+  -webkit-text-stroke: 0.65px currentColor;
+}
+
 .landing-chapter-nav {
   scrollbar-width: none;
   -ms-overflow-style: none;
