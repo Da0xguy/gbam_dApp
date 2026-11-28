@@ -28,9 +28,9 @@ const STORY_PANELS: StoryPanel[] = [
     dockLabel: "01. Overview",
     targetProgress: 0.0,
     eyebrow: ["Solana-native", "Naira-first", "Non-custodial"],
-    headline: "Money wey dey land gbam.",
+    headline: "Money wey dey land gbam!",
     body: "Hold USDC and USDG, see your total balance in naira (₦), and spend from one account. Supported payments have no network fee.",
-    primaryCtaLabel: "Launch gbam app",
+    primaryCtaLabel: "Launch gbam! app",
     primaryCtaHref: "/app",
     secondaryActionLabel: "Scroll to split into coins",
     secondaryTargetProgress: 0.36,
@@ -69,7 +69,7 @@ const STORY_PANELS: StoryPanel[] = [
     eyebrow: ["Google & Apple Sign-In", "Agent Passes", "Merchant Mode"],
     headline: "Sign in simply. Stay in control.",
     body: "Use Google or Apple sign-in with a non-custodial embedded wallet, share payment links, issue scoped Agent Passes, or switch to Merchant Mode.",
-    primaryCtaLabel: "Open gbam app",
+    primaryCtaLabel: "Open gbam! app",
     primaryCtaHref: "/app",
   },
 ];
@@ -223,7 +223,7 @@ export function LandingExperience() {
             e.preventDefault();
             scrollToProgress(0);
           }}
-          aria-label="gbam home"
+          aria-label="gbam! home"
           className="flex shrink-0 items-center gap-2 whitespace-nowrap text-ink dark:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-iris"
         >
           <motion.span
@@ -233,7 +233,7 @@ export function LandingExperience() {
             className="flex text-[28px] font-bold leading-none tracking-[-0.055em] text-ink dark:text-white"
             style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
           >
-            gbam
+            gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span>
           </motion.span>
         </Link>
 
@@ -275,7 +275,7 @@ export function LandingExperience() {
             href="/app"
             className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-ink px-5 text-sm font-medium text-canvas whitespace-nowrap transition-transform duration-150 hover:-translate-y-0.5 hover:bg-electric-iris dark:bg-white dark:text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-iris"
           >
-            Open gbam
+            Open gbam!
           </Link>
         </div>
       </header>

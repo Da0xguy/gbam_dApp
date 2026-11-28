@@ -67,7 +67,7 @@ export function ReceivePanel({
     amount: requestedAmount,
     asset,
     reference: reference || wallet.address,
-    label: `gbam · ${wallet.handle}`,
+    label: `gbam! · ${wallet.handle}`,
     message: validNgn
       ? `Pay ${wallet.handle} (${formatNgn(parsedNgn)})`
       : `Pay ${wallet.handle}`,

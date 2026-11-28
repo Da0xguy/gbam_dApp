@@ -285,7 +285,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
               style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
               className="text-[34px] font-bold leading-none tracking-[-0.05em] text-ink"
             >
-              gbam
+              gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span>
             </span>
           </button>
 
@@ -500,7 +500,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
               {/* Centered Balance Hero (Screenshot 1 layout + Gbam taglines) */}
               <section className="text-center space-y-4 pt-1">
                 <p className="text-xs font-medium tracking-[0.01em] text-ash-gray">
-                  Send naira. Gbam. <span aria-hidden="true">·</span> Money wey dey land gbam.{" "}
+                  Send naira. Gbam! <span aria-hidden="true">·</span> Money wey dey land gbam!{" "}
                   <span aria-hidden="true">·</span>{" "}
                   <span className="text-deep-verdant">Zero fees. Gbam.</span>
                 </p>
@@ -968,7 +968,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                   <div aria-hidden="true" className="absolute bottom-0 right-0 h-8 w-32 bg-black/20" />
                   <div className="relative flex items-start justify-between">
                     <div className="flex items-center gap-2 text-lg font-semibold tracking-[-0.04em]">
-                      gbam
+                      gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span>
                     </div>
                     <span className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-white/75">
                       Virtual

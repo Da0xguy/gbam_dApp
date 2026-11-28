@@ -235,6 +235,7 @@ export function GbamCoinsStage({
 
     const makeLetterGroup = (char: string, width: number, height: number, color: number) => {
       const group = new THREE.Group();
+      if (char === "!") group.rotation.z = -0.16;
       const texture = createBoldLetterTexture(char);
       const geometry = new THREE.PlaneGeometry(width, height);
       wordmarkTextures.push(texture);
@@ -666,7 +667,7 @@ export function GbamCoinsStage({
             style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
             className="text-[clamp(72px,24vw,300px)] font-bold leading-none tracking-[-0.07em] text-ink"
           >
-            gbam
+            gbam!
           </span>
           <div className="flex items-center gap-3 text-xs font-medium text-ink/70">
             <span>USDC</span>

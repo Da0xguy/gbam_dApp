@@ -31,7 +31,7 @@ export function buildSolanaPayUrl(params: {
   }
   query.set("spl-token", getMintForAsset(params.asset ?? "USDC"));
   query.set("reference", params.reference);
-  query.set("label", params.label ?? "gbam");
+  query.set("label", params.label ?? "gbam!");
   if (params.message) query.set("message", params.message);
   if (params.memo) query.set("memo", params.memo);
   return `solana:${params.recipient}?${query.toString()}`;

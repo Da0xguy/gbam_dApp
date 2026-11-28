@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
       amount: amountUsdc,
       asset,
       reference,
-      label: "gbam",
+      label: "gbam!",
       message:
         type === "airtime"
           ? `Airtime ₦${amountNgn.toLocaleString("en-NG")}`

@@ -17,20 +17,20 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "gbam — Send naira. Gbam.",
+  title: "gbam! — Send naira. Gbam!",
   description:
-    "Money wey dey land gbam. Zero fees. Gbam. A Solana-native, non-custodial stablecoin account with balances and spending in naira.",
+    "Money wey dey land gbam! Zero fees. Gbam! A Solana-native, non-custodial stablecoin account with balances and spending in naira.",
   openGraph: {
-    title: "gbam — Send naira. Gbam.",
+    title: "gbam! — Send naira. Gbam!",
     description:
-      "Money wey dey land gbam. Zero fees. Gbam. A Solana-native, non-custodial stablecoin account with balances and spending in naira.",
+      "Money wey dey land gbam! Zero fees. Gbam! A Solana-native, non-custodial stablecoin account with balances and spending in naira.",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "gbam — Send naira. Gbam.",
+    title: "gbam! — Send naira. Gbam!",
     description:
-      "Money wey dey land gbam. Zero fees. Gbam. A Solana-native, non-custodial stablecoin account with balances and spending in naira.",
+      "Money wey dey land gbam! Zero fees. Gbam! A Solana-native, non-custodial stablecoin account with balances and spending in naira.",
   },
 };
 

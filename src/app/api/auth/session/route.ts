@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
       });
     }
     if (!linkedWallets.some((linkedWallet) => linkedWallet.address === wallet.address)) {
-      return NextResponse.json({ error: "Your gbam wallet is no longer linked to this Privy account." }, { status: 403 });
+      return NextResponse.json({ error: "Your gbam! wallet is no longer linked to this Privy account." }, { status: 403 });
     }
 
     await syncWalletOnchainActivity(wallet.handle);
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
       : `user_${address.slice(-8).toLowerCase()}@gbam.sol`;
     if (store.wallets[handle]) {
       if (snsDomain) {
-        return NextResponse.json({ error: "That name is already linked to another gbam account." }, { status: 409 });
+        return NextResponse.json({ error: "That name is already linked to another gbam! account." }, { status: 409 });
       }
       handle = `user_${address.slice(-8).toLowerCase()}_${Math.random().toString(36).slice(2, 6)}@gbam.sol`;
     }
@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
     const wallet: WalletProfile = {
       handle,
       snsSubdomain: snsDomain ?? "",
-      displayName: email.includes("@") ? email.split("@")[0] : "gbam user",
+      displayName: email.includes("@") ? email.split("@")[0] : "gbam! user",
       email,
       address,
       role: "consumer",

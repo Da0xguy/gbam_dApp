@@ -172,7 +172,7 @@ function PrivyAppSession() {
     return (
       <main className="min-h-screen bg-canvas text-ink flex items-center justify-center px-5 py-12">
         <section className="w-full max-w-md rounded-3xl border border-border bg-surface p-7 sm:p-9 shadow-sm">
-          <div className="flex items-center gap-2"><GbamLogo size={30} /><span className="text-xl font-medium">gbam</span></div>
+          <div className="flex items-center gap-2"><GbamLogo size={30} /><span className="text-xl font-medium">gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span></span></div>
           <h1 className="mt-8 text-3xl font-medium tracking-tight">Sign in to your wallet</h1>
           <p className="mt-2 text-sm leading-6 text-ash-gray">Continue securely with your email, Google, or Apple account. Privy creates your Solana wallet when you sign in.</p>
           {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -188,7 +188,7 @@ function PrivyAppSession() {
       <>
       <main className="min-h-screen bg-canvas text-ink flex items-center justify-center px-5 py-12">
         <section className="w-full max-w-lg rounded-3xl border border-border bg-surface p-7 sm:p-9 shadow-sm">
-          <div className="flex items-center justify-between"><div className="flex items-center gap-2"><GbamLogo size={28} /><span className="text-lg font-medium">gbam</span></div><button type="button" onClick={() => void logout()} className="text-sm text-ash-gray hover:text-ink">Sign out</button></div>
+          <div className="flex items-center justify-between"><div className="flex items-center gap-2"><GbamLogo size={28} /><span className="text-lg font-medium">gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span></span></div><button type="button" onClick={() => void logout()} className="text-sm text-ash-gray hover:text-ink">Sign out</button></div>
           <p className="mt-8 text-xs font-semibold uppercase tracking-wide text-electric-iris">Account setup</p>
           <h1 className="mt-2 text-3xl font-medium tracking-tight">Make this wallet yours</h1>
           <p className="mt-2 text-sm leading-6 text-ash-gray">Your Privy sign in is connected. Link an SNS .sol name you already own, or skip this step and add one later.</p>
