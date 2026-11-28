@@ -121,7 +121,9 @@ export async function getNgnUsdRate(): Promise<RateInfo> {
     if (!fx && previous && now - previous.cachedAt < STALE_CACHE_TTL_MS) {
       const staleRate: RateInfo = {
         ...previous.value,
-        source: `Cached · ${previous.value.source}`,
+        source: previous.value.source.startsWith("Cached ·")
+          ? previous.value.source
+          : `Cached · ${previous.value.source}`,
         isLiveSource: false,
       };
       cachedRate = { value: staleRate, expiresAt: now + FAILED_REFRESH_TTL_MS, cachedAt: previous.cachedAt };

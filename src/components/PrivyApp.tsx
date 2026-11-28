@@ -40,7 +40,6 @@ export function PrivyApp({ network }: { network: SolanaNetwork }) {
     </PrivyProvider>
   );
 }
-
 function getPrivyConfig(network: SolanaNetwork) {
   type PrivySolanaChain = "solana:mainnet" | "solana:devnet" | "solana:testnet";
   const chain = `solana:${network}` as PrivySolanaChain;
@@ -79,7 +78,6 @@ function PrivyAppSession() {
   const { createWallet } = useCreateWallet();
   const { wallets, ready: walletsReady } = useSolanaWallets();
   const [session, setSession] = useState<SessionResponse | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [snsName, setSnsName] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -101,7 +99,6 @@ function PrivyAppSession() {
     if (refreshInFlight.current) return refreshInFlight.current;
 
     const refresh = (async () => {
-      setLoading(true);
       setError(null);
       try {
         const token = await getAccessToken();
@@ -117,7 +114,6 @@ function PrivyAppSession() {
         const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
         setError(timedOut ? "Your network is taking longer than expected. Your wallet is safe; retry when the connection improves." : cause instanceof Error ? cause.message : "Could not load your account.");
       } finally {
-        setLoading(false);
         refreshInFlight.current = null;
       }
     })();
@@ -225,7 +221,6 @@ function PrivyAppSession() {
           )}
         </section>
       </main>
-      {loading && <PageLoadingOverlay />}
       </>
     );
   }
@@ -300,16 +295,5 @@ function WalletLoadingScreen({
         </section>
       </div>
     </main>
-  );
-}
-
-function PageLoadingOverlay() {
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/35 p-4 backdrop-blur-[2px]" role="status" aria-live="polite">
-      <div className="flex items-center gap-3 rounded-full border border-border bg-surface px-5 py-3 text-sm text-ink shadow-lg">
-        <LoaderCircle className="h-4 w-4 animate-spin text-electric-iris" aria-hidden="true" />
-        <span>Refreshing your wallet…</span>
-      </div>
-    </div>
   );
 }

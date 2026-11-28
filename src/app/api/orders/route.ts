@@ -5,7 +5,7 @@ import {
   getTokenProgramForAsset,
   isValidSolanaAddress,
 } from "@/lib/solana";
-import { resolveGbamHandleOrSns } from "@/lib/gbam-handles";
+import { normalizeGbamHandle, resolveGbamHandleOrSns } from "@/lib/gbam-handles";
 import { readStore, writeStore } from "@/lib/store";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
 import type { CarrierCode, OrderRecord, StablecoinAsset } from "@/lib/types";
@@ -136,7 +136,9 @@ export async function POST(request: NextRequest) {
       const resolved = await resolveGbamHandleOrSns(recipientInput);
       if (!resolved) {
         return NextResponse.json(
-          { error: "Recipient @gbam.sol handle or Solana address could not be resolved." },
+          { error: normalizeGbamHandle(recipientInput)
+            ? `No gbam! wallet is linked to ${normalizeGbamHandle(recipientInput)} yet. Ask them to finish setup or use their Solana address.`
+            : "Recipient handle or Solana address could not be resolved." },
           { status: 404 }
         );
       }
@@ -149,7 +151,7 @@ export async function POST(request: NextRequest) {
         );
         if (!hasLinkedPrivyAccount) {
           return NextResponse.json(
-            { error: "This saved handle is not linked to an active Privy wallet. Use a verified .sol name or wallet address." },
+            { error: "This gbam! handle is not linked to an active Privy wallet yet. Ask the recipient to sign in and finish setup, or use their Solana address." },
             { status: 400 }
           );
         }

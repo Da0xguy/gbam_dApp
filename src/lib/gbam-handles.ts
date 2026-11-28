@@ -34,6 +34,9 @@ export async function resolveGbamHandleOrSns(input: string): Promise<SnsResoluti
         source: "directory",
       };
     }
+    // gbam handles are app aliases. Do not send a missing alias to the SNS
+    // proxy as if it were a registered on-chain name.
+    return null;
   }
 
   const { resolveSnsOrAddress } = await import("@/lib/solana");

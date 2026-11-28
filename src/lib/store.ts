@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { StablecoinAsset, StoreSnapshot, WalletProfile } from "./types";
 
-const DATA_DIR = path.resolve(process.cwd(), ".data");
+const DATA_DIR = path.resolve(process.env.GBAM_DATA_DIR?.trim() || path.join(process.cwd(), ".data"));
 const STORE_PATH = path.resolve(DATA_DIR, "gbam-store-v2.json");
 
 function ensureStorePathSafe(): string {

@@ -154,6 +154,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
     try {
       const res = await apiFetch(`/api/wallet?handle=${encodeURIComponent(handle)}`, {
         cache: "no-store",
+        signal: AbortSignal.timeout(12_000),
       });
       if (!res.ok) {
         setLoadError("Could not refresh wallet state.");
@@ -197,9 +198,12 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
 
   async function handleRefresh() {
     setRefreshing(true);
-    await loadWalletState(activeHandle);
-    setRefreshing(false);
-    notify("On-chain balances & activity synced");
+    try {
+      const updated = await loadWalletState(activeHandle);
+      if (updated) notify("Wallet refreshed. Activity history continues syncing in the background.");
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   function handleOrderMutation(order: OrderRecord | null, updatedWallet?: WalletProfile) {

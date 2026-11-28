@@ -5,7 +5,7 @@ import {
   GBAM_TREASURY_ADDRESS,
   generatePaymentReference,
 } from "@/lib/solana";
-import { resolveGbamHandleOrSns } from "@/lib/gbam-handles";
+import { normalizeGbamHandle, resolveGbamHandleOrSns } from "@/lib/gbam-handles";
 import type { StablecoinAsset } from "@/lib/types";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
 
@@ -44,7 +44,9 @@ export async function POST(request: NextRequest) {
       const resolved = await resolveGbamHandleOrSns(body.recipient);
       if (!resolved) {
         return NextResponse.json(
-          { error: "Recipient @gbam.sol handle or Solana address could not be resolved." },
+          { error: normalizeGbamHandle(body.recipient)
+            ? `No gbam! wallet is linked to ${normalizeGbamHandle(body.recipient)} yet. Ask them to finish setup or use their Solana address.`
+            : "Recipient handle or Solana address could not be resolved." },
           { status: 404 }
         );
       }

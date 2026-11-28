@@ -22,19 +22,30 @@ export async function GET(request: NextRequest) {
 
   try {
     const linkedWallets = await getPrivyLinkedWallets(userId);
-    const { store, account, wallet } = getWalletForIdentity(userId);
+    const identity = getWalletForIdentity(userId);
+    const { store } = identity;
+    let account = identity.account;
+    let wallet = identity.wallet;
     if (!linkedWallets.length) {
       return NextResponse.json({ needsWallet: true, needsOnboarding: true });
     }
     if (!account || !wallet) {
-      const legacyWallet = linkedWallets.find((linked) =>
-        Object.values(store.wallets).some((profile) => profile.address === linked.address)
-      );
-      return NextResponse.json({
-        needsOnboarding: true,
-        linkedWallets,
-        accountType: legacyWallet ? "existing-wallet-needs-link" : "new-user",
-      });
+      const legacyWallet = linkedWallets
+        .map((linked) => Object.values(store.wallets).find((profile) => profile.address === linked.address))
+        .find((profile) => profile !== undefined);
+      if (!legacyWallet) {
+        return NextResponse.json({ needsOnboarding: true, linkedWallets, accountType: "new-user" });
+      }
+
+      // Privy proves control of this wallet. Restore a missing account mapping
+      // automatically so returning users do not repeat handle setup.
+      store.authAccounts ??= {};
+      account = { handle: legacyWallet.handle, ...(legacyWallet.snsSubdomain ? { snsDomain: legacyWallet.snsSubdomain } : {}) };
+      store.authAccounts[userId] = account;
+      legacyWallet.publicHandle ??= legacyWallet.handle;
+      legacyWallet.publicHandleChangeUsed ??= false;
+      writeStore(store);
+      wallet = legacyWallet;
     }
     if (!linkedWallets.some((linkedWallet) => linkedWallet.address === wallet.address)) {
       return NextResponse.json({ error: "Your gbam! wallet is no longer linked to this Privy account." }, { status: 403 });
