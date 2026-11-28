@@ -290,7 +290,7 @@ export function RampsView({
                 <Wallet className="h-5 w-5 text-ink" />
               </div>
               <div className="text-right">
-                <p className="text-xs font-medium text-ink">{wallet.handle}</p>
+                <p className="text-xs font-medium text-ink">{wallet.publicHandle ?? wallet.handle}</p>
                 <p className="text-xs font-mono text-ash-gray mt-0.5">
                   {shortAddress(wallet.address, 5)}
                 </p>

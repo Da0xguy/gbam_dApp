@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
 import { getLiveWalletBalances } from "@/lib/solana-balance";
 import { buildStablecoinTransfer } from "@/lib/solana-transfer";
-import { resolveSnsOrAddress } from "@/lib/solana";
+import { resolveGbamHandleOrSns } from "@/lib/gbam-handles";
 import { readStore, writeStore } from "@/lib/store";
 
 export async function POST(
@@ -26,7 +26,7 @@ export async function POST(
   try {
     let recipientAddress = order.counterpartyAddress;
     if (!recipientAddress) {
-      const resolved = await resolveSnsOrAddress(order.counterparty);
+      const resolved = await resolveGbamHandleOrSns(order.counterparty);
       if (!resolved) return NextResponse.json({ error: "The recipient name could not be resolved." }, { status: 400 });
       recipientAddress = resolved.address;
       order.counterpartyAddress = recipientAddress;

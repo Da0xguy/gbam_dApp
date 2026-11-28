@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertTriangle,
+  AtSign,
   ArrowLeft,
   ArrowDownLeft,
   ArrowUpRight,
@@ -101,6 +102,10 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
   const [prefillRecipient, setPrefillRecipient] = useState<string | undefined>(undefined);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [showHandleModal, setShowHandleModal] = useState(false);
+  const [handleDraft, setHandleDraft] = useState("");
+  const [handleSaving, setHandleSaving] = useState(false);
+  const [handleError, setHandleError] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -215,14 +220,36 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
   }
 
   async function handleSharePaymentLink() {
-    const link = `${typeof window !== "undefined" ? window.location.origin : "https://gbam.sol"}/?pay=${encodeURIComponent(wallet.handle)}`;
+    const publicHandle = wallet.publicHandle ?? wallet.handle;
+    const link = `${typeof window !== "undefined" ? window.location.origin : "https://gbam.sol"}/?pay=${encodeURIComponent(publicHandle)}`;
     try {
       await navigator.clipboard.writeText(link);
-      notify(`Copied payment link for ${wallet.handle}`);
+      notify(`Copied payment link for ${publicHandle}`);
     } catch {
-      notify(`Handle: ${wallet.handle}`);
+      notify(`Handle: ${publicHandle}`);
     }
     setAccountMenuOpen(false);
+  }
+
+  async function claimPublicHandle() {
+    setHandleSaving(true);
+    setHandleError(null);
+    try {
+      const response = await apiFetch("/api/wallet/handle", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ handle: handleDraft }),
+      });
+      const data = (await response.json()) as { error?: string; wallet?: WalletProfile };
+      if (!response.ok || !data.wallet) throw new Error(data.error ?? "Could not claim that handle.");
+      setWallet(data.wallet);
+      setShowHandleModal(false);
+      notify(`Your handle is now ${data.wallet.publicHandle}`);
+    } catch (cause) {
+      setHandleError(cause instanceof Error ? cause.message : "Could not claim that handle.");
+    } finally {
+      setHandleSaving(false);
+    }
   }
 
   const usdcBal = wallet.balances.USDC ?? 0;
@@ -342,7 +369,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
               aria-label="Show Solana Pay QR"
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full hover:bg-surface/80 text-xs sm:text-sm text-ink transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span title={wallet.handle} className="max-w-[88px] truncate font-medium">{wallet.handle}</span>
+              <span title={wallet.publicHandle ?? wallet.handle} className="max-w-[88px] truncate font-medium">{wallet.publicHandle ?? wallet.handle}</span>
               <QrCode className="h-3.5 w-3.5 text-ash-gray" />
             </button>
 
@@ -365,7 +392,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                       {activeHandle === "ada@gbam.sol" ? "AD" : "TU"}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-ink truncate">{wallet.handle}</p>
+                      <p className="text-sm font-medium text-ink truncate">{wallet.publicHandle ?? wallet.handle}</p>
                       <p className="text-xs text-ash-gray truncate">{wallet.email}</p>
                     </div>
                   </div>
@@ -422,6 +449,19 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                     >
                       <Bot className="h-4 w-4 text-ash-gray" />
                       <span>Agent Passes &amp; Requests</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHandleDraft("");
+                        setHandleError(null);
+                        setShowHandleModal(true);
+                        setAccountMenuOpen(false);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl hover:bg-subtle flex items-center gap-3 text-ink cursor-pointer text-left"
+                    >
+                      <AtSign className="h-4 w-4 text-ash-gray" />
+                      <span>{wallet.publicHandleChangeUsed ? "Payment handle" : "Claim a custom handle"}</span>
                     </button>
                     <button
                       type="button"
@@ -1115,6 +1155,36 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
             notify(`Linked ${updated.snsSubdomain}`);
           }}
         />
+      )}
+
+      {showHandleModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/40 p-3 backdrop-blur-xs sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="handle-dialog-title">
+          <section className="w-full max-w-md rounded-3xl border border-border bg-surface p-6 shadow-xl sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-electric-iris">Payment handle</p>
+                <h2 id="handle-dialog-title" className="mt-2 text-2xl font-medium tracking-tight text-ink">
+                  {wallet.publicHandleChangeUsed ? "Your gbam! handle" : "Claim your custom handle"}
+                </h2>
+              </div>
+              <button type="button" onClick={() => setShowHandleModal(false)} aria-label="Close handle dialog" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-subtle text-ink"><X className="h-4 w-4" /></button>
+            </div>
+            {wallet.publicHandleChangeUsed ? (
+              <p className="mt-4 break-all text-sm leading-6 text-ash-gray">Your public payment handle is <span className="font-medium text-ink">{wallet.publicHandle ?? wallet.handle}</span>. Handles are fixed after they’re claimed.</p>
+            ) : (
+              <form className="mt-5 space-y-4" onSubmit={(event) => { event.preventDefault(); void claimPublicHandle(); }}>
+                <p className="text-sm leading-6 text-ash-gray">Your generated handle is {wallet.publicHandle ?? wallet.handle}. You can claim one custom handle now; it cannot be changed afterward.</p>
+                <div className="flex min-w-0 items-center rounded-xl border border-border bg-canvas focus-within:border-electric-iris">
+                  <input autoFocus value={handleDraft} onChange={(event) => setHandleDraft(event.target.value)} placeholder="yourname" maxLength={20} autoComplete="off" className="min-h-12 min-w-0 flex-1 bg-transparent px-4 text-sm text-ink outline-none" />
+                  <span className="shrink-0 pr-4 text-sm text-ash-gray">@gbam.sol</span>
+                </div>
+                <p className="text-xs leading-5 text-ash-gray">3–20 letters, numbers, hyphens, or underscores.</p>
+                {handleError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{handleError}</p>}
+                <button type="submit" disabled={handleSaving || !handleDraft.trim()} className="min-h-12 w-full rounded-full bg-ink px-5 text-sm font-semibold text-canvas disabled:cursor-not-allowed disabled:opacity-50">{handleSaving ? "Claiming handle…" : "Claim handle"}</button>
+              </form>
+            )}
+          </section>
+        </div>
       )}
 
       {selectedOrder && (

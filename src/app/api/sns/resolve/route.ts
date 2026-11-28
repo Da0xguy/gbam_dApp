@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { KNOWN_SNS_DIRECTORY, resolveSnsOrAddress } from "@/lib/solana";
+import { KNOWN_SNS_DIRECTORY } from "@/lib/solana";
+import { resolveGbamHandleOrSns } from "@/lib/gbam-handles";
 
 export async function GET(request: NextRequest) {
   const name = request.nextUrl.searchParams.get("name") ?? "";
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Handle or address is too long." }, { status: 400 });
   }
 
-  const resolved = await resolveSnsOrAddress(trimmed);
+  const resolved = await resolveGbamHandleOrSns(trimmed);
   if (!resolved) {
     return NextResponse.json(
       {

@@ -137,7 +137,7 @@ function PrivyAppSession() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           address: solanaAddress,
-          snsDomain: snsName.trim() || undefined,
+          publicHandle: snsName.trim() || undefined,
         }),
       });
       const data = (await response.json()) as { error?: string };
@@ -191,7 +191,7 @@ function PrivyAppSession() {
           <div className="flex items-center justify-between"><GbamLogo size={28} /><button type="button" onClick={() => void logout()} className="text-sm text-ash-gray hover:text-ink">Sign out</button></div>
           <p className="mt-8 text-xs font-semibold uppercase tracking-wide text-electric-iris">Account setup</p>
           <h1 className="mt-2 text-3xl font-medium tracking-tight">Make this wallet yours</h1>
-          <p className="mt-2 text-sm leading-6 text-ash-gray">Your Privy sign in is connected. Link an SNS .sol name you already own, or skip this step and add one later.</p>
+          <p className="mt-2 text-sm leading-6 text-ash-gray">Choose your gbam! payment handle. If you skip, we’ll create one for you and you can claim a custom handle once later in Settings.</p>
           <div className="mt-5 rounded-2xl bg-subtle p-4 text-xs text-ash-gray">
             {solanaAddress ? <>Privy Solana wallet <span className="mt-1 block break-all font-mono text-ink">{solanaAddress}</span></> : "Your Privy account is ready. Create its Solana wallet to finish setup."}
           </div>
@@ -203,11 +203,14 @@ function PrivyAppSession() {
             </div>
           ) : (
           <form onSubmit={finishSignup} className="mt-5 space-y-3">
-            <label htmlFor="sns-domain" className="block text-sm font-medium">Your Solana name <span className="font-normal text-ash-gray">(optional)</span></label>
-            <input id="sns-domain" value={snsName} onChange={(event) => setSnsName(event.target.value)} placeholder="yourname.sol" autoComplete="off" className="min-h-12 w-full rounded-xl border border-border bg-canvas px-4 text-sm outline-none focus:border-electric-iris" />
-            <p className="text-xs leading-5 text-ash-gray">We verify that the name resolves to this exact wallet before linking it.</p>
+            <label htmlFor="sns-domain" className="block text-sm font-medium">Your gbam! handle <span className="font-normal text-ash-gray">(optional)</span></label>
+            <div className="flex min-w-0 items-center rounded-xl border border-border bg-canvas focus-within:border-electric-iris">
+              <input id="sns-domain" value={snsName} onChange={(event) => setSnsName(event.target.value)} placeholder="yourname" autoComplete="off" maxLength={20} className="min-h-12 min-w-0 flex-1 bg-transparent px-4 text-sm outline-none" />
+              <span className="shrink-0 pr-4 text-sm text-ash-gray">@gbam.sol</span>
+            </div>
+            <p className="text-xs leading-5 text-ash-gray">Use 3–20 letters, numbers, hyphens, or underscores. This is your gbam! alias, not a paid or registered SNS name.</p>
             {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-            <button type="submit" disabled={submitting || !solanaAddress} className="min-h-12 w-full rounded-full bg-electric-iris px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{submitting ? "Setting up…" : snsName.trim() ? "Verify name and continue" : "Continue without a .sol name"}</button>
+            <button type="submit" disabled={submitting || !solanaAddress} className="min-h-12 w-full rounded-full bg-electric-iris px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{submitting ? "Setting up…" : snsName.trim() ? "Claim handle and continue" : "Continue with a generated handle"}</button>
           </form>
           )}
         </section>

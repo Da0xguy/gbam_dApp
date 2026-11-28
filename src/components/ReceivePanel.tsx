@@ -67,10 +67,10 @@ export function ReceivePanel({
     amount: requestedAmount,
     asset,
     reference: reference || wallet.address,
-    label: `gbam! · ${wallet.handle}`,
+    label: `gbam! · ${wallet.publicHandle ?? wallet.handle}`,
     message: validNgn
-      ? `Pay ${wallet.handle} (${formatNgn(parsedNgn)})`
-      : `Pay ${wallet.handle}`,
+      ? `Pay ${wallet.publicHandle ?? wallet.handle} (${formatNgn(parsedNgn)})`
+      : `Pay ${wallet.publicHandle ?? wallet.handle}`,
   });
 
   async function handleCopy(kind: "handle" | "link", text: string) {
@@ -91,7 +91,7 @@ export function ReceivePanel({
             Receive money
           </h2>
           <p className="text-sm text-ash-gray mt-1">
-            Share <span className="text-ink font-medium">{wallet.handle}</span> or scan Solana Pay QR.
+            Share <span className="text-ink font-medium">{wallet.publicHandle ?? wallet.handle}</span> or scan Solana Pay QR.
           </p>
         </div>
 
@@ -116,10 +116,10 @@ export function ReceivePanel({
         <div className="mt-4 text-center space-y-1">
           <button
             type="button"
-            onClick={() => handleCopy("handle", wallet.handle)}
+            onClick={() => handleCopy("handle", wallet.publicHandle ?? wallet.handle)}
             className="inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full bg-subtle text-sm font-medium text-ink hover:opacity-85 transition-opacity cursor-pointer"
           >
-            <span className="max-w-[72vw] truncate">{wallet.handle}</span>
+            <span className="max-w-[72vw] truncate">{wallet.publicHandle ?? wallet.handle}</span>
             {copiedField === "handle" ? (
               <Check className="h-3.5 w-3.5 text-deep-verdant" />
             ) : (

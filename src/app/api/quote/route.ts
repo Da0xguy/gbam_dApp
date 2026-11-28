@@ -4,8 +4,8 @@ import {
   buildSolanaPayUrl,
   GBAM_TREASURY_ADDRESS,
   generatePaymentReference,
-  resolveSnsOrAddress,
 } from "@/lib/solana";
+import { resolveGbamHandleOrSns } from "@/lib/gbam-handles";
 import type { StablecoinAsset } from "@/lib/types";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
 
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     let recipientAddress = GBAM_TREASURY_ADDRESS;
     let recipientLabel = "gbam.sol";
     if (type === "send" && body.recipient) {
-      const resolved = await resolveSnsOrAddress(body.recipient);
+      const resolved = await resolveGbamHandleOrSns(body.recipient);
       if (!resolved) {
         return NextResponse.json(
           { error: "Recipient @gbam.sol handle or Solana address could not be resolved." },

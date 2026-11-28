@@ -4,8 +4,8 @@ import {
   generatePaymentReference,
   getTokenProgramForAsset,
   isValidSolanaAddress,
-  resolveSnsOrAddress,
 } from "@/lib/solana";
+import { resolveGbamHandleOrSns } from "@/lib/gbam-handles";
 import { readStore, writeStore } from "@/lib/store";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
 import type { CarrierCode, OrderRecord, StablecoinAsset } from "@/lib/types";
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
 
     if (body.type === "send") {
       const recipientInput = body.recipient?.trim() ?? "";
-      const resolved = await resolveSnsOrAddress(recipientInput);
+      const resolved = await resolveGbamHandleOrSns(recipientInput);
       if (!resolved) {
         return NextResponse.json(
           { error: "Recipient @gbam.sol handle or Solana address could not be resolved." },
@@ -141,9 +141,11 @@ export async function POST(request: NextRequest) {
         );
       }
       if (resolved.source === "directory") {
-        const directoryWallet = store.wallets[resolved.domain];
+        const directoryWallet = Object.values(store.wallets).find((profile) =>
+          [profile.handle, profile.publicHandle].some((handle) => handle?.toLowerCase() === resolved.domain.toLowerCase())
+        );
         const hasLinkedPrivyAccount = directoryWallet && Object.values(store.authAccounts ?? {}).some(
-          (linkedAccount) => linkedAccount.handle === resolved.domain && directoryWallet.address === resolved.address
+          (linkedAccount) => linkedAccount.handle === directoryWallet.handle && directoryWallet.address === resolved.address
         );
         if (!hasLinkedPrivyAccount) {
           return NextResponse.json(

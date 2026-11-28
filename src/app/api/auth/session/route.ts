@@ -6,6 +6,7 @@ import { readStore, writeStore } from "@/lib/store";
 import { withLiveBalances } from "@/lib/solana-balance";
 import { syncWalletOnchainActivity } from "@/lib/solana-activity";
 import type { WalletProfile } from "@/lib/types";
+import { isGbamHandleAvailable, normalizeGbamHandle } from "@/lib/gbam-handles";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
   if (!userId) return NextResponse.json({ error: "Sign in with Privy to continue." }, { status: 401 });
 
   try {
-    const body = (await request.json()) as { address?: string; snsDomain?: string };
+    const body = (await request.json()) as { address?: string; publicHandle?: string; snsDomain?: string };
     const address = body.address?.trim() ?? "";
     const privyUser = await getPrivyUser(userId);
     const email = privyUser.linked_accounts.find((linked) => linked.type === "email")?.address ?? "";
@@ -91,10 +92,17 @@ export async function POST(request: NextRequest) {
     const store = readStore();
     store.authAccounts ??= {};
     const existing = store.authAccounts[userId];
+    const requestedHandle = body.publicHandle?.trim() ? normalizeGbamHandle(body.publicHandle) : null;
+    if (body.publicHandle?.trim() && !requestedHandle) {
+      return NextResponse.json({ error: "Choose a 3–20 character handle using letters, numbers, hyphens, or underscores." }, { status: 400 });
+    }
     if (existing) {
       const existingWallet = store.wallets[existing.handle];
       if (!existingWallet || existingWallet.address !== address) {
         return NextResponse.json({ error: "This account is linked to a different wallet." }, { status: 409 });
+      }
+      if (requestedHandle && requestedHandle !== (existingWallet.publicHandle ?? existingWallet.handle)) {
+        return NextResponse.json({ error: "Your account is already set up. You can claim a handle once in Settings if you skipped it." }, { status: 409 });
       }
       if (snsDomain) {
         existing.snsDomain = snsDomain;
@@ -108,6 +116,13 @@ export async function POST(request: NextRequest) {
     // This preserves their existing balances and activity instead of creating a duplicate.
     const legacyWallet = Object.values(store.wallets).find((profile) => profile.address === address);
     if (legacyWallet) {
+      if (requestedHandle && requestedHandle !== (legacyWallet.publicHandle ?? legacyWallet.handle)) {
+        if (!isGbamHandleAvailable(requestedHandle, store.wallets, legacyWallet.handle)) {
+          return NextResponse.json({ error: "That gbam! handle is already taken." }, { status: 409 });
+        }
+        legacyWallet.publicHandle = requestedHandle;
+        legacyWallet.publicHandleChangeUsed = true;
+      }
       if (snsDomain) legacyWallet.snsSubdomain = snsDomain;
       store.authAccounts[userId] = {
         handle: legacyWallet.handle,
@@ -117,18 +132,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, wallet: legacyWallet, accountType: "existing-wallet" });
     }
 
-    let handle = snsDomain
-      ? `${snsDomain.replace(/\.sol$/, "")}@gbam.sol`
-      : `user_${address.slice(-8).toLowerCase()}@gbam.sol`;
+    let handle = `user_${address.slice(-8).toLowerCase()}@gbam.sol`;
+    let publicHandle = requestedHandle ?? handle;
+    if (!isGbamHandleAvailable(publicHandle, store.wallets)) {
+      if (requestedHandle) return NextResponse.json({ error: "That gbam! handle is already taken." }, { status: 409 });
+      do {
+        const suffix = Math.random().toString(36).slice(2, 6);
+        publicHandle = `user_${address.slice(-8).toLowerCase()}_${suffix}@gbam.sol`;
+      } while (!isGbamHandleAvailable(publicHandle, store.wallets));
+    }
     if (store.wallets[handle]) {
-      if (snsDomain) {
-        return NextResponse.json({ error: "That name is already linked to another gbam! account." }, { status: 409 });
-      }
       handle = `user_${address.slice(-8).toLowerCase()}_${Math.random().toString(36).slice(2, 6)}@gbam.sol`;
+      if (!requestedHandle) publicHandle = handle;
     }
 
     const wallet: WalletProfile = {
       handle,
+      publicHandle,
+      publicHandleChangeUsed: Boolean(requestedHandle),
       snsSubdomain: snsDomain ?? "",
       displayName: email.includes("@") ? email.split("@")[0] : "gbam! user",
       email,

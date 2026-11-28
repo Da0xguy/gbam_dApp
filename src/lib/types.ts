@@ -119,6 +119,9 @@ export interface OrderRecord {
 
 export interface WalletProfile {
   handle: string;
+  /** Public, user-facing payment alias. `handle` remains the stable store key. */
+  publicHandle?: string;
+  publicHandleChangeUsed?: boolean;
   snsSubdomain: string;
   displayName: string;
   email: string;
