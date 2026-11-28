@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { GbamLogo } from "../GbamLogo";
 import {
   createCoinVisualConfigs,
   createContactShadowTexture,
@@ -384,7 +385,7 @@ export function GbamCoinsStage({
       camera.lookAt(0, -0.15, 0);
 
       // Keep the wordmark behind the centered hero copy.
-      stageGroup.position.y = aspect < 0.8 ? 0.34 : 0.22;
+      stageGroup.position.y = aspect < 0.8 ? 0.78 : 0.22;
       const groupScale = aspect < 0.7 ? 0.84 : 1.0;
       stageGroup.scale.setScalar(groupScale);
     }
@@ -663,12 +664,7 @@ export function GbamCoinsStage({
         className="fixed inset-0 z-0 flex items-start justify-center bg-canvas pt-28"
       >
         <div className="flex flex-col items-center gap-4 px-6 text-center">
-          <span
-            style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
-            className="text-[clamp(72px,24vw,300px)] font-bold leading-none tracking-[-0.07em] text-ink"
-          >
-            gbam!
-          </span>
+          <GbamLogo size={120} />
           <div className="flex items-center gap-3 text-xs font-medium text-ink/70">
             <span>USDC</span>
             <span>·</span>

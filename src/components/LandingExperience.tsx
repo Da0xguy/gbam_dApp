@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, Moon, Sun } from "lucide-react";
 import { motion } from "motion/react";
+import { GbamLogo } from "./GbamLogo";
 import { LandingFooter } from "./LandingFooter";
 import { GbamCoinsStage } from "./gbam3d/GbamCoinsStage";
 
@@ -230,16 +231,15 @@ export function LandingExperience() {
             initial={reducedMotion ? false : { opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.55, delay: 0.12 }}
-            className="flex text-[28px] font-bold leading-none tracking-[-0.055em] text-ink dark:text-white"
-            style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
+            className="flex items-center leading-none"
           >
-            gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span>
+            <GbamLogo size={27} />
           </motion.span>
         </Link>
 
         <nav
           aria-label="Landing chapters"
-          className="order-3 flex w-full min-w-0 items-center justify-center overflow-x-auto md:order-none md:w-auto md:flex-1"
+          className="landing-chapter-nav order-3 flex w-full min-w-0 items-center justify-center overflow-x-auto md:order-none md:w-auto md:flex-1"
         >
           <div className="flex w-max min-w-max items-center gap-1 rounded-full border border-transparent bg-transparent p-1 shadow-none">
             {STORY_PANELS.map((panel, idx) => (
@@ -248,13 +248,14 @@ export function LandingExperience() {
                 type="button"
                 onClick={() => scrollToProgress(panel.targetProgress)}
                 aria-current={activeStage === idx ? "step" : undefined}
-                className={`min-h-8 cursor-pointer rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8052ff] ${
+                className={`min-h-8 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8052ff] lg:px-3 lg:text-xs ${
                   activeStage === idx
                     ? "bg-ink text-canvas dark:bg-white dark:text-black"
                     : "text-ink/70 hover:bg-subtle hover:text-ink dark:text-white/70 dark:hover:text-white"
                 }`}
               >
-                {panel.dockLabel}
+                <span className="hidden lg:inline">{panel.dockLabel}</span>
+                <span className="lg:hidden">{panel.navLabel}</span>
               </button>
             ))}
           </div>
@@ -288,7 +289,7 @@ export function LandingExperience() {
             ref={(el) => {
               panelRefs.current[idx] = el;
             }}
-            className="absolute inset-0 flex flex-col items-center justify-center px-5 py-24 text-center md:px-12 md:py-24 will-change-[opacity,transform]"
+            className="absolute inset-0 flex flex-col items-center justify-end px-5 pb-[17vh] pt-32 text-center md:justify-center md:px-12 md:py-24 will-change-[opacity,transform]"
           >
             <div className="mx-auto flex w-full max-w-[680px] flex-col items-center">
               {/* Clean unboxed eyebrow metadata with typographic separators */}

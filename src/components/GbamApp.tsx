@@ -1,6 +1,7 @@
 "use client";
 import { apiFetch } from "@/lib/api-fetch";
 import { assetToNgn } from "@/lib/rate";
+import { GbamLogo } from "./GbamLogo";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -281,12 +282,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
             onClick={() => setActiveTab("home")}
             className="inline-flex items-center gap-2 text-lg font-medium tracking-[-0.03em] text-ink whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span
-              style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
-              className="text-[34px] font-bold leading-none tracking-[-0.05em] text-ink"
-            >
-              gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span>
-            </span>
+            <GbamLogo size={32} />
           </button>
 
           {/* Center: Floating White Pill Nav */}
@@ -957,7 +953,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
               className="mx-auto max-w-[620px] space-y-6"
             >
               <h1 className="text-[30px] font-normal tracking-[-0.03em] text-ink sm:text-[34px]">
-                Gbam card
+                gbam! card
               </h1>
 
               <div className="flex justify-center px-2 sm:px-0">
@@ -967,8 +963,14 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                   <div aria-hidden="true" className="absolute bottom-8 left-[39%] h-28 w-28 rounded-t-full bg-white/[0.045]" />
                   <div aria-hidden="true" className="absolute bottom-0 right-0 h-8 w-32 bg-black/20" />
                   <div className="relative flex items-start justify-between">
-                    <div className="flex items-center gap-2 text-lg font-semibold tracking-[-0.04em]">
-                      gbam<span aria-hidden="true" className="gbam-wordmark-bang">!</span>
+                    <div className="flex items-center gap-2">
+                      <img
+                        src="/assets/gbam-wordmark-tight-white-nbg.png"
+                        alt="gbam!"
+                        width={104}
+                        height={31}
+                        className="h-7 w-auto object-contain"
+                      />
                     </div>
                     <span className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-white/75">
                       Virtual

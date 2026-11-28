@@ -76,6 +76,15 @@
   transform-origin: center;
 }
 
+.landing-chapter-nav {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.landing-chapter-nav::-webkit-scrollbar {
+  display: none;
+}
+
 .card-elevated {
   background-color: var(--surface-elevated);
   box-shadow: 0 2px 16px rgba(0, 0, 0, 0.045);

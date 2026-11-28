@@ -10,16 +10,21 @@ export function GbamLogo({
   return (
     <span className={`inline-flex shrink-0 items-center ${className}`} role="img" aria-label="gbam!">
       <img
-        src="/assets/gbam-wordmark-tight.jpeg"
+        src="/assets/gbam-wordmark-tight-black-nbg.png"
         alt=""
-        width={Math.round(size * 2.64)}
+        width={Math.round(size * 3.38)}
         height={size}
-        className="shrink-0 object-contain mix-blend-multiply"
+        className="shrink-0 object-contain dark:hidden"
         draggable={false}
       />
-      <span aria-hidden="true" className="gbam-wordmark-bang ml-[-0.12em] font-bold leading-none" style={{ fontSize: size * 0.8 }}>
-        !
-      </span>
+      <img
+        src="/assets/gbam-wordmark-tight-white-nbg.png"
+        alt=""
+        width={Math.round(size * 3.38)}
+        height={size}
+        className="hidden shrink-0 object-contain dark:block"
+        draggable={false}
+      />
     </span>
   );
 }
