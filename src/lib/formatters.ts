@@ -1,4 +1,4 @@
-import type { CarrierCode, OrderStatus } from "./types";
+import type { CarrierCode, OrderStatus, OrderType } from "./types";
 
 export function formatNgn(amount: number): string {
   return new Intl.NumberFormat("en-NG", {
@@ -73,4 +73,9 @@ export function getStatusLabel(status: OrderStatus): string {
     case "refunded":
       return "USDC refunded";
   }
+}
+
+export function getOrderStatusLabel(type: OrderType, status: OrderStatus): string {
+  if (type === "onramp" && status === "paid") return "Delivery pending";
+  return getStatusLabel(status);
 }

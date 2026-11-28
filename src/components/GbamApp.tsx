@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import {
   formatNgn,
-  getStatusLabel,
+  getOrderStatusLabel,
   relativeTime,
   shortAddress,
 } from "@/lib/formatters";
@@ -814,7 +814,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                                         : ""
                                     }
                                   >
-                                    {getStatusLabel(order.status)}
+                                    {getOrderStatusLabel(order.type, order.status)}
                                   </span>
                                   <span aria-hidden="true"> · </span>
                                   <span>{hydrated ? relativeTime(order.createdAt) : "Recent"}</span>
@@ -924,7 +924,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                               <span className="min-w-0">
                                 <span className="block truncate text-sm font-medium text-ink">{order.counterparty}</span>
                                 <span className="mt-1 block text-xs text-ash-gray">
-                                  {date.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} at {date.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })} · {getStatusLabel(order.status)}
+                                  {date.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} at {date.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })} · {getOrderStatusLabel(order.type, order.status)}
                                 </span>
                               </span>
                               <span className="shrink-0 text-right tabular-nums">

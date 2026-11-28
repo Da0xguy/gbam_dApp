@@ -6,7 +6,7 @@ import { Loader2, RotateCcw, X } from "lucide-react";
 import { CopyButton } from "./CopyButton";
 import {
   formatNgn,
-  getStatusLabel,
+  getOrderStatusLabel,
   relativeTime,
   shortAddress,
 } from "@/lib/formatters";
@@ -41,6 +41,8 @@ export function OrderDetailModal({
   onRefunded,
 }: OrderDetailModalProps) {
   const [refunding, setRefunding] = useState(false);
+  const [checkingDelivery, setCheckingDelivery] = useState(false);
+  const [deliveryMessage, setDeliveryMessage] = useState<string | null>(null);
 
   async function handleRefund() {
     setRefunding(true);
@@ -58,6 +60,27 @@ export function OrderDetailModal({
     }
   }
 
+  async function handleCheckDepositDelivery() {
+    if (!order.paystackReference) return;
+    setCheckingDelivery(true);
+    setDeliveryMessage(null);
+    try {
+      const response = await apiFetch(`/api/paystack/deposits?reference=${encodeURIComponent(order.paystackReference)}&retry=1`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not check the deposit yet.");
+      if (data.status === "success" && data.order && data.wallet) {
+        onRefunded(data.order as OrderRecord, data.wallet as WalletProfile);
+        onClose();
+      } else {
+        setDeliveryMessage("Your bank transfer is confirmed. Stablecoin delivery is still pending; do not transfer again.");
+      }
+    } catch {
+      setDeliveryMessage("Your bank transfer is confirmed. We could not check delivery just now; do not transfer again.");
+    } finally {
+      setCheckingDelivery(false);
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-4"
@@ -69,7 +92,7 @@ export function OrderDetailModal({
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-xs text-ash-gray">
-              {getStatusLabel(order.status)} · {relativeTime(order.createdAt)}
+              {getOrderStatusLabel(order.type, order.status)} · {relativeTime(order.createdAt)}
             </p>
             <h3
               id="order-detail-title"
@@ -167,6 +190,16 @@ export function OrderDetailModal({
             >
               {refunding ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
               Claim instant {order.amountUsdc.toFixed(4)} {order.asset} refund
+            </button>
+          </div>
+        )}
+
+        {order.type === "onramp" && order.status === "paid" && (
+          <div className="space-y-3 rounded-2xl border border-saffron-spark/30 bg-saffron-spark/10 p-4">
+            <p className="text-sm leading-6 text-ink">Your bank transfer is confirmed. Stablecoin delivery is delayed while we resolve an issue. Please do not transfer again.</p>
+            {deliveryMessage && <p role="status" className="text-xs leading-5 text-ash-gray">{deliveryMessage}</p>}
+            <button type="button" onClick={() => void handleCheckDepositDelivery()} disabled={checkingDelivery} className="w-full min-h-[44px] rounded-full bg-ink text-canvas text-sm font-medium disabled:opacity-50">
+              {checkingDelivery ? "Checking delivery…" : "Check delivery"}
             </button>
           </div>
         )}

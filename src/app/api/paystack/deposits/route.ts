@@ -129,6 +129,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const reference = url.searchParams.get("reference");
   if (!reference) return NextResponse.json({ error: "Payment reference is required." }, { status: 400 });
+  const retrySettlement = url.searchParams.get("retry") === "1";
   const store = readStore();
   const order = store.orders.find((item) => item.paystackReference === reference && item.accountHandle === account.handle);
   if (!order) return NextResponse.json({ error: "Payment not found." }, { status: 404 });
@@ -165,12 +166,30 @@ export async function GET(request: Request) {
     }
   }
   if (order.status === "paid") {
+    const programLayoutMismatch = /InvalidProgramId|custom program error:\s*0xbc0\b|Error Number:\s*3008/i.test(order.failureReason ?? "");
+    if (programLayoutMismatch && !retrySettlement) {
+      return NextResponse.json({
+        status: "treasury_pending",
+        order: {
+          ...order,
+          failureReason: undefined,
+          note: "Bank transfer confirmed. Stablecoin delivery is delayed; do not transfer again.",
+        },
+      });
+    }
     const settlement = await settlePaystackOnramp(store, order);
     if (settlement.delivered) {
       const live = await withLiveBalances(store.wallets[account.handle]);
       return NextResponse.json({ status: "success", order, wallet: live.wallet });
     }
-    return NextResponse.json({ status: "treasury_pending", order });
+    return NextResponse.json({
+      status: "treasury_pending",
+      order: {
+        ...order,
+        failureReason: undefined,
+        note: "Bank transfer confirmed. Stablecoin delivery is delayed; do not transfer again.",
+      },
+    });
   }
   if (order.status === "success") {
     const live = await withLiveBalances(store.wallets[account.handle]);

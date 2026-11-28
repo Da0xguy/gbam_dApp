@@ -32,7 +32,7 @@ export async function settlePaystackOnramp(store: StoreSnapshot, order: OrderRec
     return { delivered: true, signature: result.signature };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Treasury settlement is pending.";
-    order.note = `Paystack payment confirmed. Treasury delivery is pending: ${message}`;
+    order.note = "Bank transfer confirmed. Stablecoin delivery is delayed; do not transfer again.";
     order.failureReason = message;
     order.updatedAt = new Date().toISOString();
     writeStore(store);
