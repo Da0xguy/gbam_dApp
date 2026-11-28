@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { getPaystackSecret, type PaystackMode } from "@/lib/paystack";
+import { getPaystackSecret, paystackRequest, type PaystackMode } from "@/lib/paystack";
 import { readStore, writeStore } from "@/lib/store";
 import { settlePaystackOnramp } from "@/lib/paystack-settlement";
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const store = readStore();
   const order = store.orders.find((item) => item.paystackReference === event.data?.reference);
   if (!order) return NextResponse.json({ received: true });
-  const mode = order.paystackMode as PaystackMode;
+  const mode: PaystackMode = order.paystackMode === "live" ? "live" : "test";
   try {
     const modernSecret = process.env[`PAYSTACK_WEBHOOK_SECRET_${mode}`]?.trim();
     let valid = false;
@@ -50,14 +50,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Paystack webhook credentials are unavailable." }, { status: 503 });
   }
 
-  if (event.event === "charge.success" && event.data.status === "success" && event.data.currency === "NGN" && event.data.amount === order.amountNgn * 100) {
-    if (order.status === "created") {
-      order.status = "paid";
-      order.updatedAt = new Date().toISOString();
-      order.note = "NGN payment confirmed by Paystack. Treasury settlement is starting.";
-      writeStore(store);
+  if (event.event === "charge.success" && order.status === "created") {
+    let verified: { data: { status: string; reference: string; amount: number; requested_amount?: number; fees?: number | null; currency: string } };
+    try {
+      verified = await paystackRequest(`/charge/${encodeURIComponent(order.paystackReference!)}`, undefined, mode);
+    } catch {
+      return NextResponse.json({ error: "Could not verify the Paystack charge yet." }, { status: 502 });
     }
-    if (order.status === "paid") await settlePaystackOnramp(store, order);
+    const requestedAmount = verified.data.requested_amount ?? verified.data.amount;
+    if (
+      verified.data.reference !== order.paystackReference ||
+      verified.data.status !== "success" ||
+      verified.data.currency !== "NGN" ||
+      requestedAmount !== order.amountNgn * 100
+    ) return NextResponse.json({ received: true });
+
+    order.paystackTotalNgn = verified.data.amount / 100;
+    order.paystackFeeNgn = typeof verified.data.fees === "number"
+      ? verified.data.fees / 100
+      : Math.max(0, verified.data.amount - requestedAmount) / 100;
+    order.status = "paid";
+    order.updatedAt = new Date().toISOString();
+    order.note = "NGN payment confirmed by Paystack. Treasury settlement is starting.";
+    writeStore(store);
+  }
+  if (event.event === "charge.success" && order.status === "paid") {
+    await settlePaystackOnramp(store, order);
   } else if (event.event === "bank.transfer.rejected" && order.status === "created") {
     order.status = "failed";
     order.failureReason = "Paystack rejected the bank transfer.";

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export type GlyphChar = "G" | "B" | "A" | "M" | "!";
+export type GlyphChar = "g" | "b" | "a" | "m" | "!";
 
 export interface GlyphDefinition {
   char: GlyphChar;
@@ -13,94 +13,77 @@ const GLYPH_HEIGHT = 1.44;
 
 function makeG(): GlyphDefinition {
   const s = new THREE.Shape();
-  s.moveTo(1.0, 1.04);
-  s.quadraticCurveTo(0.94, 1.44, 0.54, 1.44);
-  s.quadraticCurveTo(0.0, 1.44, 0.0, 0.72);
-  s.quadraticCurveTo(0.0, 0.0, 0.54, 0.0);
-  s.quadraticCurveTo(1.02, 0.0, 1.04, 0.44);
-  s.lineTo(1.04, 0.72);
-  s.lineTo(0.54, 0.72);
-  s.lineTo(0.54, 0.5);
-  s.lineTo(0.8, 0.5);
-  s.lineTo(0.8, 0.42);
-  s.quadraticCurveTo(0.8, 0.22, 0.54, 0.22);
-  s.quadraticCurveTo(0.24, 0.22, 0.24, 0.72);
-  s.quadraticCurveTo(0.24, 1.22, 0.54, 1.22);
-  s.quadraticCurveTo(0.75, 1.22, 0.78, 1.04);
-  s.lineTo(1.0, 1.04);
-  return { char: "G", width: 1.04, height: GLYPH_HEIGHT, shapes: [s] };
+  s.absellipse(0.5, 0.7, 0.5, 0.36, 0, Math.PI * 2, false, 0);
+  const bowl = new THREE.Path();
+  bowl.absellipse(0.5, 0.7, 0.25, 0.17, 0, Math.PI * 2, true, 0);
+  s.holes.push(bowl);
+  const descender = new THREE.Shape();
+  descender.moveTo(0.72, 0.52);
+  descender.lineTo(0.96, 0.52);
+  descender.lineTo(0.96, 0.14);
+  descender.quadraticCurveTo(0.96, 0, 0.76, 0);
+  descender.lineTo(0.4, 0);
+  descender.lineTo(0.4, 0.2);
+  descender.lineTo(0.7, 0.2);
+  descender.quadraticCurveTo(0.72, 0.2, 0.72, 0.24);
+  descender.closePath();
+  return { char: "g", width: 1.04, height: GLYPH_HEIGHT, shapes: [s, descender] };
 }
 
 function makeB(): GlyphDefinition {
   const s = new THREE.Shape();
   s.moveTo(0.0, 0.0);
-  s.lineTo(0.64, 0.0);
-  s.quadraticCurveTo(1.0, 0.0, 1.0, 0.36);
-  s.quadraticCurveTo(1.0, 0.66, 0.76, 0.72);
-  s.quadraticCurveTo(0.96, 0.79, 0.96, 1.08);
-  s.quadraticCurveTo(0.96, 1.44, 0.6, 1.44);
+  s.lineTo(0.24, 0.0);
+  s.lineTo(0.24, 0.43);
+  s.quadraticCurveTo(0.4, 0.2, 0.66, 0.2);
+  s.quadraticCurveTo(1.0, 0.2, 1.0, 0.65);
+  s.quadraticCurveTo(1.0, 1.08, 0.66, 1.08);
+  s.quadraticCurveTo(0.4, 1.08, 0.24, 0.86);
+  s.lineTo(0.24, 1.44);
   s.lineTo(0.0, 1.44);
-  s.lineTo(0.0, 0.0);
-
-  const topHole = new THREE.Path();
-  topHole.moveTo(0.24, 1.22);
-  topHole.lineTo(0.56, 1.22);
-  topHole.quadraticCurveTo(0.72, 1.22, 0.72, 1.03);
-  topHole.quadraticCurveTo(0.72, 0.84, 0.56, 0.84);
-  topHole.lineTo(0.24, 0.84);
-  topHole.lineTo(0.24, 1.22);
-
-  const bottomHole = new THREE.Path();
-  bottomHole.moveTo(0.24, 0.6);
-  bottomHole.lineTo(0.58, 0.6);
-  bottomHole.quadraticCurveTo(0.76, 0.6, 0.76, 0.41);
-  bottomHole.quadraticCurveTo(0.76, 0.22, 0.58, 0.22);
-  bottomHole.lineTo(0.24, 0.22);
-  bottomHole.lineTo(0.24, 0.6);
-
-  s.holes.push(topHole, bottomHole);
-  return { char: "B", width: 1.0, height: GLYPH_HEIGHT, shapes: [s] };
+  s.closePath();
+  const hole = new THREE.Path();
+  hole.absellipse(0.61, 0.64, 0.17, 0.25, 0, Math.PI * 2, true, 0);
+  s.holes.push(hole);
+  return { char: "b", width: 1.0, height: GLYPH_HEIGHT, shapes: [s] };
 }
 
 function makeA(): GlyphDefinition {
   const s = new THREE.Shape();
-  s.moveTo(0.0, 0.0);
-  s.lineTo(0.25, 0.0);
-  s.lineTo(0.34, 0.28);
-  s.lineTo(0.74, 0.28);
-  s.lineTo(0.83, 0.0);
-  s.lineTo(1.08, 0.0);
-  s.lineTo(0.68, 1.44);
-  s.lineTo(0.4, 1.44);
-  s.lineTo(0.0, 0.0);
-
+  s.absellipse(0.49, 0.4, 0.49, 0.4, 0, Math.PI * 2, false, 0);
   const hole = new THREE.Path();
-  hole.moveTo(0.41, 0.5);
-  hole.lineTo(0.54, 1.08);
-  hole.lineTo(0.67, 0.5);
-  hole.lineTo(0.41, 0.5);
-
+  hole.absellipse(0.49, 0.4, 0.23, 0.22, 0, Math.PI * 2, true, 0);
   s.holes.push(hole);
-  return { char: "A", width: 1.08, height: GLYPH_HEIGHT, shapes: [s] };
+  const stem = new THREE.Shape();
+  stem.moveTo(0.76, 0.35);
+  stem.lineTo(1.0, 0.35);
+  stem.lineTo(1.0, 1.02);
+  stem.lineTo(0.76, 1.02);
+  stem.closePath();
+  return { char: "a", width: 1.08, height: GLYPH_HEIGHT, shapes: [s, stem] };
 }
 
 function makeM(): GlyphDefinition {
   const s = new THREE.Shape();
   s.moveTo(0.0, 0.0);
-  s.lineTo(0.24, 0.0);
-  s.lineTo(0.24, 0.96);
-  s.lineTo(0.49, 0.34);
-  s.lineTo(0.69, 0.34);
-  s.lineTo(0.94, 0.96);
-  s.lineTo(0.94, 0.0);
-  s.lineTo(1.18, 0.0);
-  s.lineTo(1.18, 1.44);
-  s.lineTo(0.88, 1.44);
-  s.lineTo(0.59, 0.7);
-  s.lineTo(0.3, 1.44);
-  s.lineTo(0.0, 1.44);
+  s.lineTo(0.22, 0.0);
+  s.lineTo(0.22, 0.78);
+  s.quadraticCurveTo(0.22, 1.02, 0.43, 1.02);
+  s.quadraticCurveTo(0.64, 1.02, 0.64, 0.78);
+  s.lineTo(0.64, 0.0);
+  s.lineTo(0.86, 0.0);
+  s.lineTo(0.86, 0.78);
+  s.quadraticCurveTo(0.86, 1.02, 1.07, 1.02);
+  s.quadraticCurveTo(1.28, 1.02, 1.28, 0.78);
+  s.lineTo(1.28, 0.0);
+  s.lineTo(1.5, 0.0);
+  s.lineTo(1.5, 0.78);
+  s.quadraticCurveTo(1.5, 1.22, 1.08, 1.22);
+  s.quadraticCurveTo(0.86, 1.22, 0.75, 1.08);
+  s.quadraticCurveTo(0.64, 1.22, 0.42, 1.22);
+  s.quadraticCurveTo(0.0, 1.22, 0.0, 0.78);
   s.lineTo(0.0, 0.0);
-  return { char: "M", width: 1.18, height: GLYPH_HEIGHT, shapes: [s] };
+  return { char: "m", width: 1.5, height: GLYPH_HEIGHT, shapes: [s] };
 }
 
 function makeBang(): GlyphDefinition {
@@ -119,13 +102,13 @@ function makeBang(): GlyphDefinition {
 
 export function getGlyphDefinition(char: GlyphChar): GlyphDefinition {
   switch (char) {
-    case "G":
+    case "g":
       return makeG();
-    case "B":
+    case "b":
       return makeB();
-    case "A":
+    case "a":
       return makeA();
-    case "M":
+    case "m":
       return makeM();
     case "!":
       return makeBang();
@@ -150,14 +133,14 @@ export interface WordLayout {
 }
 
 const KERNING_GAP: Record<GlyphChar, number> = {
-  G: 0.14,
-  B: 0.14,
-  A: 0.12,
-  M: 0.14,
-  "!": 0.11,
+  g: 0.035,
+  b: 0.035,
+  a: 0.035,
+  m: 0.035,
+  "!": 0.035,
 };
 
-export function createWordLayout(word: "GBAM!!!" | "GBAM!!", scale = 1): WordLayout {
+export function createWordLayout(word: "gbam!", scale = 1): WordLayout {
   const chars = word.split("") as GlyphChar[];
   const defs = chars.map((c) => getGlyphDefinition(c));
 
@@ -252,7 +235,7 @@ export interface CoinWordTarget {
 }
 
 export function sampleWordCoinTargets(
-  word: "GBAM!!!" | "GBAM!!",
+  word: "gbam!",
   count: number,
   scale = 1,
   seed = 1337,

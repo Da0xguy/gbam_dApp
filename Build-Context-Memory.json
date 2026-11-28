@@ -1,0 +1,77 @@
+{
+  "project": {
+    "name": "gbam",
+    "summary": "Naira-first stablecoin wallet experience on Solana for USDC and USDG.",
+    "lastReviewed": "2026-11-28",
+    "primaryProductPrinciple": "Fiat at the edges, stablecoins in the middle; never represent an unavailable settlement flow as successful."
+  },
+  "stack": {
+    "framework": "Next.js App Router 16",
+    "ui": "React 19, Tailwind CSS 4, Motion",
+    "wallet": "Privy embedded Solana wallet",
+    "chainLibraries": ["@solana/kit", "@solana/web3.js"],
+    "program": "Anchor Rust treasury program in gbam/programs/gbam-treasury",
+    "payments": "Paystack test/live mode for NGN bank-transfer onramp",
+    "packageManager": "pnpm"
+  },
+  "entryPoints": {
+    "landing": "src/app/page.tsx",
+    "walletApp": "src/app/app/page.tsx",
+    "authSessionShell": "src/components/PrivyApp.tsx",
+    "mainApp": "src/components/GbamApp.tsx",
+    "apiRoutes": "src/app/api",
+    "sharedLogic": "src/lib",
+    "treasuryProgram": "gbam/programs/gbam-treasury/src/lib.rs"
+  },
+  "commands": {
+    "dev": "pnpm dev",
+    "typecheck": "pnpm lint",
+    "build": "pnpm build",
+    "productionStart": "pnpm start"
+  },
+  "environmentGroups": {
+    "privy": ["NEXT_PUBLIC_PRIVY_APP_ID", "PRIVY_APP_ID", "PRIVY_APP_SECRET"],
+    "solana": ["SOLANA_NETWORK", "SOLANA_RPC_URL_<network>", "SOLANA_USDC_MINT_<network>", "SOLANA_USDG_MINT_<network>"],
+    "paystack": ["PAYSTACK_MODE", "PAYSTACK_SECRET_KEY_test", "PAYSTACK_SECRET_KEY_live", "PAYSTACK_WEBHOOK_SECRET_test", "PAYSTACK_WEBHOOK_SECRET_live"],
+    "treasury": ["SOLANA_TREASURY_PROGRAM_ID_<network>", "SOLANA_TREASURY_INSTANCE_ID_<network>", "SOLANA_TREASURY_SETTLEMENT_KEYPAIR_<network>"],
+    "optionalPricing": ["TWELVE_DATA_API_KEY", "COINGECKO_API_KEY"],
+    "optionalActivityWebhook": ["HELIUS_WEBHOOK_AUTH_<network>"]
+  },
+  "currentStatus": {
+    "implemented": [
+      "Privy sign-in and account-scoped wallet session",
+      "USDC/USDG balance display and Solana activity sync",
+      "Solana send verification and receive QR flow",
+      "Paystack bank-transfer onramp and treasury release code, subject to valid configuration and liquidity",
+      "Responsive main navigation and transaction history"
+    ],
+    "comingSoonOrIncomplete": [
+      "Bank cash-out: off-ramp client/backend and bank payout settlement are not connected",
+      "Airtime/data/electricity screen is Coming soon and must not take payment",
+      "Cards are Coming soon",
+      "Cross-chain and NQR settlement are not enabled",
+      "Yield display is a preview, not a real yield product",
+      "Swap endpoint is not implemented in POST /api/wallet",
+      "Agent Pass records are app-store records; on-chain spending enforcement is absent",
+      "Payment requests can be created but wallet action settlement is not implemented",
+      "Local JSON store is not production-grade shared persistence",
+      "PP Neue Montreal is specified in design docs but no font file is present in the repo"
+    ]
+  },
+  "dataAndSecurityNotes": [
+    "Local data is stored at .data/gbam-store-v2.json and is created at runtime.",
+    "The store cleans historical seed/demo records; newly linked users start without demo balances.",
+    "Never commit .env, Paystack credentials, Privy secrets, or treasury keypairs.",
+    "Paystack mode and Solana cluster are separate settings.",
+    "Do not enable live financial actions without provider validation, funded settlement liquidity, monitoring, and recovery procedures."
+  ],
+  "documentation": {
+    "readme": "README.md",
+    "requirements": "PRD.md",
+    "architecture": "ARCHITECTURE.md",
+    "plan": "DEV_PLAN.md",
+    "treasuryNotes": "docs/treasury-program-spec.md",
+    "privyOnboarding": "docs/privy-sns-onboarding.md",
+    "activitySync": "docs/solana-activity.md"
+  }
+}

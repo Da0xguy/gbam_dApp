@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState, type ComponentProps } from
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import { useCreateWallet, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
+import { LoaderCircle } from "lucide-react";
 import { apiFetch, setApiTokenProvider } from "@/lib/api-fetch";
 import type { InitialGbamData } from "@/components/GbamApp";
 import { GbamApp } from "@/components/GbamApp";
@@ -27,7 +28,7 @@ type SessionResponse = Partial<InitialGbamData> & {
 
 export function PrivyApp({ network }: { network: SolanaNetwork }) {
   if (!PRIVY_APP_ID) {
-    return <AuthMessage message="Add NEXT_PUBLIC_PRIVY_APP_ID to .env to enable Privy sign in." />;
+    return <WalletLoadingScreen message="Sign-in is not configured. Add NEXT_PUBLIC_PRIVY_APP_ID to enable wallet access." loading={false} />;
   }
 
   return (
@@ -166,7 +167,7 @@ function PrivyAppSession() {
     }
   }
 
-  if (!ready || loading) return <AuthMessage message="Loading your secure wallet…" />;
+  if (!ready) return <WalletLoadingScreen message="Connecting to your secure wallet…" />;
   if (!authenticated) {
     return (
       <main className="min-h-screen bg-canvas text-ink flex items-center justify-center px-5 py-12">
@@ -184,6 +185,7 @@ function PrivyAppSession() {
 
   if (session?.needsOnboarding || session?.needsWallet) {
     return (
+      <>
       <main className="min-h-screen bg-canvas text-ink flex items-center justify-center px-5 py-12">
         <section className="w-full max-w-lg rounded-3xl border border-border bg-surface p-7 sm:p-9 shadow-sm">
           <div className="flex items-center justify-between"><div className="flex items-center gap-2"><GbamLogo size={28} /><span className="text-lg font-medium">gbam</span></div><button type="button" onClick={() => void logout()} className="text-sm text-ash-gray hover:text-ink">Sign out</button></div>
@@ -210,31 +212,92 @@ function PrivyAppSession() {
           )}
         </section>
       </main>
+      {loading && <PageLoadingOverlay />}
+      </>
     );
   }
 
   if (!session?.wallet || !session.rate || !session.orders) {
-    return <AuthMessage message={error ?? "Could not load your wallet. Please retry."} onRetry={() => void refreshSession()} />;
+    return (
+      <WalletLoadingScreen
+        message={error ?? "Loading your secure wallet…"}
+        loading={!error}
+        onRetry={error ? () => void refreshSession() : undefined}
+      />
+    );
   }
 
   return (
-    <GbamApp
-      initialData={{
-        wallet: session.wallet,
-        rate: session.rate,
-        orders: session.orders,
-        agentPasses: session.agentPasses ?? [],
-        paymentRequests: session.paymentRequests ?? [],
-        network: session.network,
-        balanceStatus: session.balanceStatus,
-        balanceError: session.balanceError,
-        solBalance: session.solBalance,
-      }}
-      onSignOut={() => void logout()}
-    />
+    <>
+      <GbamApp
+        initialData={{
+          wallet: session.wallet,
+          rate: session.rate,
+          orders: session.orders,
+          agentPasses: session.agentPasses ?? [],
+          paymentRequests: session.paymentRequests ?? [],
+          network: session.network,
+          balanceStatus: session.balanceStatus,
+          balanceError: session.balanceError,
+          solBalance: session.solBalance,
+        }}
+        onSignOut={() => void logout()}
+      />
+      {loading && <PageLoadingOverlay />}
+    </>
   );
 }
 
-function AuthMessage({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return <main className="min-h-screen bg-canvas text-ink grid place-items-center px-6"><div className="text-center"><GbamLogo size={34} /><p className="mt-4 text-sm text-ash-gray">{message}</p>{onRetry && <button type="button" onClick={onRetry} className="mt-4 rounded-full bg-electric-iris px-5 py-2.5 text-sm text-white">Retry</button>}</div></main>;
+function WalletLoadingScreen({
+  message,
+  loading = true,
+  onRetry,
+}: {
+  message: string;
+  loading?: boolean;
+  onRetry?: () => void;
+}) {
+  return (
+    <main className="min-h-screen bg-canvas text-ink" aria-busy={loading}>
+      <header className="mx-auto flex h-[76px] max-w-[1280px] items-center justify-between px-4 sm:px-6">
+        <GbamLogo size={32} />
+        <div className="h-10 w-10 animate-pulse rounded-full bg-subtle" />
+      </header>
+      <div className="mx-auto max-w-[760px] space-y-8 px-4 pb-12 pt-6 sm:px-6 sm:pt-10">
+        <section className="space-y-4 rounded-[28px] bg-surface px-5 py-8 text-center sm:px-10 sm:py-12">
+          {loading ? (
+            <LoaderCircle className="mx-auto h-8 w-8 animate-spin text-electric-iris" aria-hidden="true" />
+          ) : (
+            <div className="mx-auto h-8 w-8 rounded-full bg-electric-iris/10" aria-hidden="true" />
+          )}
+          <p role={loading ? "status" : "alert"} className="mx-auto max-w-lg break-words text-sm text-ash-gray">{message}</p>
+          {onRetry && <button type="button" onClick={onRetry} className="min-h-10 rounded-full bg-electric-iris px-5 text-sm font-medium text-white">Retry</button>}
+          <div className="mx-auto mt-6 h-12 max-w-[300px] animate-pulse rounded-full bg-subtle" />
+        </section>
+        <section className="space-y-4">
+          <div className="h-7 w-36 animate-pulse rounded-lg bg-subtle" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="h-24 animate-pulse rounded-[24px] bg-surface" />
+            <div className="h-24 animate-pulse rounded-[24px] bg-surface" />
+          </div>
+          <div className="space-y-px overflow-hidden rounded-[24px] bg-surface">
+            <div className="h-[72px] animate-pulse bg-surface" />
+            <div className="h-[72px] animate-pulse bg-surface" />
+            <div className="h-[72px] animate-pulse bg-surface" />
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function PageLoadingOverlay() {
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-canvas/35 p-4 backdrop-blur-[2px]" role="status" aria-live="polite">
+      <div className="flex items-center gap-3 rounded-full border border-border bg-surface px-5 py-3 text-sm text-ink shadow-lg">
+        <LoaderCircle className="h-4 w-4 animate-spin text-electric-iris" aria-hidden="true" />
+        <span>Refreshing your wallet…</span>
+      </div>
+    </div>
+  );
 }

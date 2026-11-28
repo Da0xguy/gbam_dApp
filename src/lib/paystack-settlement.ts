@@ -16,6 +16,7 @@ export async function settlePaystackOnramp(store: StoreSnapshot, order: OrderRec
       beneficiary: wallet.address,
       asset: order.asset,
       tokenAmount: order.amountUsdc,
+      spreadAmount: order.spreadUsdc ?? 0,
       amountNgn: order.amountNgn,
       rateNgnPerUsd: order.rateNgnPerUsd,
     });
@@ -24,7 +25,7 @@ export async function settlePaystackOnramp(store: StoreSnapshot, order: OrderRec
     order.status = "success";
     order.feeSponsored = true;
     order.relayer = "Gbam Devnet Treasury";
-    order.note = `Paystack payment confirmed and ${order.asset} delivered from the treasury vault.`;
+    order.note = `Paystack payment confirmed, ${order.asset} delivered, and the embedded FX spread sent to the settlement wallet.`;
     order.failureReason = undefined;
     order.updatedAt = new Date().toISOString();
     writeStore(store);

@@ -45,6 +45,7 @@ pub struct OnRampReceipt {
     pub mint: Pubkey,
     /// Base units.
     pub token_amount: u64,
+    pub spread_token_amount: u64,
     /// NGN amount in kobo.
     pub ngn_amount_kobo: u64,
     /// NGN per USD, scaled by 10_000 (e.g. 1_500 NGN/USD = 15_000_000).
@@ -80,14 +81,14 @@ pub enum OfframpStatus {
     InventoryReleased = 4,
 }
 
-/// Reads `decimals` from a mint account. Byte 49 holds decimals in both the
+/// Reads `decimals` from a mint account. Byte 44 holds decimals in both the
 /// legacy SPL Token and Token-2022 base mint layout (82-byte base state).
 pub fn mint_decimals(mint: &UncheckedAccount) -> Result<u8> {
     let data = mint.try_borrow_data()?;
     if data.len() < 82 {
         return err!(GbamError::InvalidMintDecimals);
     }
-    Ok(data[49])
+    Ok(data[44])
 }
 
 /// Validates that `mint` is one of the configured mints with the configured

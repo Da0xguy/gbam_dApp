@@ -61,6 +61,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Wallet account not found." }, { status: 404 });
     }
 
+    if (body.type === "airtime" || body.type === "data" || body.type === "electricity") {
+      return NextResponse.json(
+        { error: "Bill fulfillment is unavailable until the provider integration is connected." },
+        { status: 503 }
+      );
+    }
+
     const asset: StablecoinAsset = body.asset === "USDG" ? "USDG" : "USDC";
     const amountNgn = Number(body.amountNgn);
     if (!Number.isFinite(amountNgn) || amountNgn < 50 || amountNgn > 5_000_000) {
@@ -210,7 +217,7 @@ export async function POST(request: NextRequest) {
         rateSource: rate.source,
         feeSponsored: true,
         relayer: "Kora Relayer",
-        routeLabel: "Paystack Electricity (Sandbox)",
+        routeLabel: "Paystack Electricity",
         reference,
         idempotencyKey: `gbam_elec_${reference}`,
         note: `Prepaid meter ${meter}`,
@@ -256,7 +263,7 @@ export async function POST(request: NextRequest) {
       rateSource: rate.source,
       feeSponsored: true,
       relayer: "Kora Relayer",
-      routeLabel: isData ? "Paystack Data (Sandbox)" : "Paystack Bills (Sandbox)",
+      routeLabel: isData ? "Paystack Data" : "Paystack Airtime",
       reference,
       idempotencyKey: `gbam_${reference}`,
       carrier,

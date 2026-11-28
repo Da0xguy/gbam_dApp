@@ -6,11 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowDownLeft,
   ArrowUpRight,
   Bot,
   Check,
   ChevronsUpDown,
+  CreditCard,
   Eye,
   EyeOff,
   Home,
@@ -49,14 +51,14 @@ import type {
 import { AirtimePanel } from "./AirtimePanel";
 import { ConstellationCanvas } from "./ConstellationCanvas";
 import { EarnView } from "./EarnView";
-import { GbamLogo } from "./GbamLogo";
 import { OrderDetailModal } from "./OrderDetailModal";
 import { RampsView } from "./RampsView";
 import { ReceivePanel } from "./ReceivePanel";
 import { SendPanel } from "./SendPanel";
 import { WalletModeModal } from "./WalletModeModal";
 
-type ActiveTab = "home" | "ramps" | "airtime" | "earn";
+type ActiveTab = "home" | "ramps" | "airtime" | "cards" | "earn" | "transactions";
+type NavTab = Exclude<ActiveTab, "transactions">;
 type ActivityFilter = "all" | "bills" | "transfers";
 
 export interface InitialGbamData {
@@ -72,7 +74,6 @@ export interface InitialGbamData {
 }
 
 export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamData; onSignOut: () => void }) {
-  const [signedIn, setSignedIn] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
   const [activeHandle, setActiveHandle] = useState<string>(initialData.wallet.handle);
   const [activeTab, setActiveTab] = useState<ActiveTab>("home");
@@ -137,7 +138,6 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
     const payTarget = params.get("pay")?.trim();
     if (payTarget) {
       setPrefillRecipient(payTarget);
-      setSignedIn(true);
       setActiveTab("home");
       setShowSendModal(true);
     }
@@ -224,29 +224,6 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
     setAccountMenuOpen(false);
   }
 
-  async function startSession(
-    handle: "tunde@gbam.sol" | "ada@gbam.sol",
-    signingMode?: SigningMode,
-    email?: string
-  ) {
-    setActiveHandle(handle);
-    setSignedIn(true);
-    setActiveTab("home");
-    if (signingMode) {
-      await apiFetch("/api/wallet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "switch_signing_mode",
-          handle,
-          signingMode,
-          email,
-        }),
-      });
-      await loadWalletState(handle);
-    }
-  }
-
   const usdcBal = wallet.balances.USDC ?? 0;
   const usdgBal = wallet.balances.USDG ?? 0;
   const displayedStablecoin =
@@ -264,140 +241,58 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
     if (activityFilter === "bills") return isBill;
     if (activityFilter === "transfers") return !isBill;
     return true;
-  });
+  }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const recentOrders = filteredOrders.slice(0, 3);
+  const transactionMonths = filteredOrders.reduce<Array<{ key: string; label: string; orders: OrderRecord[] }>>(
+    (months, order) => {
+      const createdAt = new Date(order.createdAt);
+      const key = `${createdAt.getFullYear()}-${createdAt.getMonth()}`;
+      let month = months[months.length - 1];
+      if (!month || month.key !== key) {
+        month = {
+          key,
+          label: createdAt.toLocaleDateString("en-NG", { month: "long", year: "numeric" }),
+          orders: [],
+        };
+        months.push(month);
+      }
+      month.orders.push(order);
+      return months;
+    },
+    []
+  );
 
-  const navItems: { id: ActiveTab; label: string; Icon: typeof Home }[] = [
+  const navItems: { id: NavTab; label: string; Icon: typeof Home }[] = [
     { id: "home", label: "Home", Icon: Home },
     { id: "ramps", label: "Add & Cash out", Icon: Landmark },
     { id: "airtime", label: "Airtime & Bills", Icon: Smartphone },
+    { id: "cards", label: "Cards", Icon: CreditCard },
     { id: "earn", label: "Earn", Icon: Sprout },
   ];
-
-  if (!signedIn) {
-    return (
-      <div className="min-h-screen bg-canvas text-ink">
-        <header className="max-w-[1280px] mx-auto px-6 h-[72px] flex items-center justify-between">
-          <div className="inline-flex items-center gap-2.5 text-lg font-medium tracking-[-0.03em] text-ink">
-            <GbamLogo size={32} />
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setDarkMode((d) => !d)}
-              aria-label="Toggle theme"
-              className="h-10 w-10 rounded-full bg-surface shadow-xs flex items-center justify-center text-ink cursor-pointer"
-            >
-              {darkMode ? <Sun className="h-4 w-4 text-saffron-spark" /> : <Moon className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => startSession("tunde@gbam.sol", "embedded-google")}
-              className="min-h-[42px] px-5 rounded-full bg-electric-iris text-white text-sm font-medium cursor-pointer hover:bg-electric-iris-hover transition-colors"
-            >
-              Open gbam
-            </button>
-          </div>
-        </header>
-
-        <main className="max-w-[1180px] mx-auto px-6 py-10 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.04em] text-saffron-text">
-              Solana-native · Non-custodial · Naira-first
-            </p>
-            <h1 className="text-[clamp(2.75rem,5.5vw,4.5rem)] font-normal tracking-[-0.04em] leading-[1.04] text-ink [text-wrap:balance]">
-              Send naira. Gbam.
-            </h1>
-            <p className="text-lg sm:text-xl font-normal text-ink/90 tracking-[-0.02em]">
-              Money wey dey land gbam. <span className="text-electric-iris">Zero fees. Gbam.</span>
-            </p>
-            <p className="text-base font-light text-ash-gray max-w-xl leading-relaxed">
-              Hold <span className="text-ink font-normal">USDC</span> and{" "}
-              <span className="text-ink font-normal">USDG</span> on Solana, see
-              balances and spend in ₦ via <span className="text-ink font-normal">@gbam.sol</span>{" "}
-              handles, NGN bank transfers, NQR, CCTP/NEAR Intents, and Paystack bills — with ₦0
-              network fees sponsored by Kora.
-            </p>
-
-            {/* Login: Google or Apple only */}
-            <div className="space-y-3 pt-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => startSession("tunde@gbam.sol", "embedded-google")}
-                  className="min-h-[48px] px-7 rounded-full bg-electric-iris text-white text-sm font-medium cursor-pointer hover:bg-electric-iris-hover transition-colors"
-                >
-                  Continue with Google
-                </button>
-                <button
-                  type="button"
-                  onClick={() => startSession("tunde@gbam.sol", "embedded-apple")}
-                  className="min-h-[48px] px-7 rounded-full bg-ink text-canvas text-sm font-medium cursor-pointer hover:opacity-90 transition-opacity"
-                >
-                  Continue with Apple
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-ash-gray">
-                <span>Sign in with Google or Apple</span>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => startSession("ada@gbam.sol", "embedded-apple")}
-                  className="text-electric-iris hover:underline cursor-pointer"
-                >
-                  Merchant Demo (ada@gbam.sol)
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 relative flex items-center justify-center">
-            <div className="absolute inset-0 flex items-center justify-center opacity-70 pointer-events-none">
-              <ConstellationCanvas darkMode={darkMode} />
-            </div>
-            <div className="relative w-full card-elevated rounded-[24px] p-8 space-y-6">
-              <div className="flex items-center justify-between text-xs text-ash-gray">
-                <span>tunde@gbam.sol</span>
-                <span className="text-deep-verdant font-medium">Kora sponsored · ₦0 fee</span>
-              </div>
-              <div>
-                <p className="text-sm text-ash-gray">Naira-first balance</p>
-                <p className="text-[42px] font-normal tracking-[-0.04em] tabular-nums text-ink mt-1">
-                  {formatNgn(assetToNgn(wallet.balances.USDC, rate, "USDC") + assetToNgn(wallet.balances.USDG, rate, "USDG"))}
-                </p>
-                <p className="text-xs text-ash-gray mt-1 tabular-nums">
-                  {wallet.balances.USDC.toFixed(2)} USDC + {wallet.balances.USDG.toFixed(2)} USDG
-                </p>
-              </div>
-              <div className="border-t border-border pt-4 flex items-center justify-between text-xs text-ash-gray tabular-nums">
-                <span>{rate.source} · {rate.cryptoSource ?? "Stablecoin price unavailable"}</span>
-                <span>₦{rate.midRateNgn.toLocaleString("en-NG")}/$</span>
-              </div>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
 
   return (
     <div id="top" className="min-h-screen bg-canvas text-ink pb-24 md:pb-16">
       {/* Talise-inspired Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur-md">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-[76px] flex items-center justify-between gap-4">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-[76px] flex items-center justify-between gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
           {/* Left: Brand Lockup */}
           <button
             type="button"
             onClick={() => setActiveTab("home")}
             className="inline-flex items-center gap-2 text-lg font-medium tracking-[-0.03em] text-ink whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <GbamLogo size={34} />
+            <span
+              style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
+              className="text-[34px] font-bold leading-none tracking-[-0.05em] text-ink"
+            >
+              gbam
+            </span>
           </button>
 
           {/* Center: Floating White Pill Nav */}
           <nav
             aria-label="Primary"
-            className="hidden md:flex items-center gap-1 p-1.5 rounded-full bg-surface shadow-[0_2px_14px_rgba(0,0,0,0.05)] border border-border/40"
+            className="hidden md:flex items-center justify-self-center gap-1 p-1.5 rounded-full bg-surface shadow-[0_2px_14px_rgba(0,0,0,0.05)] border border-border/40"
           >
             {navItems.map(({ id, label, Icon }) => {
               const active = activeTab === id;
@@ -406,25 +301,31 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`min-h-[38px] px-4 rounded-full text-[13px] font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  aria-label={label}
+                  className={`group h-10 w-10 hover:w-[164px] focus-visible:w-[164px] rounded-full text-[13px] font-medium inline-flex items-center justify-center gap-2 px-0 hover:px-3 focus-visible:px-3 transition-[width,padding,background-color,color] duration-500 ease-in-out shrink-0 cursor-pointer ${
                     active ? "bg-subtle text-ink" : "text-ash-gray hover:text-ink"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{label}</span>
+                  <Icon aria-hidden="true" className="h-4 w-4" />
+                  <span
+                    aria-hidden="true"
+                    className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-[max-width,opacity] duration-500 delay-75 ease-in-out group-hover:max-w-[110px] group-hover:opacity-100 group-focus-visible:max-w-[110px] group-focus-visible:opacity-100"
+                  >
+                    {label}
+                  </span>
                 </button>
               );
             })}
           </nav>
 
           {/* Right: Quick Action Circles + Handle + Avatar Dropdown */}
-          <div className="flex items-center gap-2.5 shrink-0" ref={menuRef}>
+          <div className="flex items-center justify-self-end gap-1.5 shrink-0 md:gap-2 lg:gap-2.5" ref={menuRef}>
             <button
               type="button"
               onClick={() => setActiveTab("ramps")}
               aria-label="Add money and cash out"
               title="Add money & cash out"
-              className="hidden sm:flex h-10 w-10 rounded-full bg-surface shadow-[0_2px_10px_rgba(0,0,0,0.05)] border border-border/40 items-center justify-center text-ink hover:opacity-85 cursor-pointer"
+              className="hidden lg:flex h-10 w-10 rounded-full bg-surface shadow-[0_2px_10px_rgba(0,0,0,0.05)] border border-border/40 items-center justify-center text-ink hover:opacity-85 cursor-pointer"
             >
               <Landmark className="h-4 w-4" />
             </button>
@@ -434,7 +335,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
               onClick={() => setShowWalletModal(true)}
               aria-label="Wallet and signing mode"
               title="Wallet & signing mode"
-              className="hidden sm:flex h-10 w-10 rounded-full bg-surface shadow-[0_2px_10px_rgba(0,0,0,0.05)] border border-border/40 items-center justify-center text-ink hover:opacity-85 cursor-pointer"
+              className="hidden lg:flex h-10 w-10 rounded-full bg-surface shadow-[0_2px_10px_rgba(0,0,0,0.05)] border border-border/40 items-center justify-center text-ink hover:opacity-85 cursor-pointer"
             >
               <Wallet className="h-4 w-4" />
             </button>
@@ -445,7 +346,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
               aria-label="Show Solana Pay QR"
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full hover:bg-surface/80 text-xs sm:text-sm text-ink transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span className="font-medium">{wallet.handle}</span>
+              <span title={wallet.handle} className="max-w-[88px] truncate font-medium">{wallet.handle}</span>
               <QrCode className="h-3.5 w-3.5 text-ash-gray" />
             </button>
 
@@ -485,7 +386,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                     <button
                       type="button"
                       onClick={() => {
-                        setActiveTab("home");
+                        setActiveTab("transactions");
                         setAccountMenuOpen(false);
                       }}
                       className="w-full px-3 py-2.5 rounded-xl hover:bg-subtle flex items-center gap-3 text-ink cursor-pointer text-left"
@@ -761,6 +662,13 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                         className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
                       />
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("transactions")}
+                      className="ml-1 text-xs font-medium text-ash-gray hover:text-ink cursor-pointer"
+                    >
+                      View all
+                    </button>
                   </div>
 
                   <div className="inline-flex items-center gap-1 p-1 rounded-full bg-subtle">
@@ -809,7 +717,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                     </div>
                   ) : (
                     <div className="divide-y divide-border/70">
-                      {filteredOrders.map((order) => {
+                      {recentOrders.map((order) => {
                         const isInbound =
                           order.type === "receive" ||
                           order.type === "onramp" ||
@@ -897,6 +805,105 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
             </motion.div>
           )}
 
+          {activeTab === "transactions" && (
+            <motion.div
+              key="transactions"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="mx-auto max-w-[760px] space-y-6"
+            >
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("home")}
+                  className="mb-4 inline-flex items-center gap-2 text-sm text-ash-gray hover:text-ink cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Back to home
+                </button>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h1 className="text-[30px] font-normal tracking-[-0.03em] text-ink">Transactions</h1>
+                    <p className="mt-1 text-sm text-ash-gray">Your transaction history, newest first.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRefresh}
+                    aria-label="Refresh transactions"
+                    className="p-2 rounded-full text-ash-gray hover:text-ink cursor-pointer"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-subtle">
+                {(
+                  [
+                    { id: "all", label: "All" },
+                    { id: "bills", label: "Bills" },
+                    { id: "transfers", label: "Transfers" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActivityFilter(tab.id)}
+                    className={`min-h-[34px] px-4 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                      activityFilter === tab.id ? "bg-surface text-ink shadow-xs" : "text-ash-gray hover:text-ink"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {transactionMonths.length === 0 ? (
+                <div className="card-elevated rounded-[24px] p-10 text-center">
+                  <Receipt className="mx-auto h-6 w-6 text-ash-gray" />
+                  <p className="mt-3 text-sm font-medium text-ink">No transactions yet</p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {transactionMonths.map((month) => (
+                    <section key={month.key} className="space-y-2">
+                      <h2 className="px-1 text-sm font-medium text-ash-gray">{month.label}</h2>
+                      <div className="card-elevated divide-y divide-border/70 overflow-hidden rounded-[24px]">
+                        {month.orders.map((order) => {
+                          const isInbound = order.type === "receive" || order.type === "onramp" || order.status === "refunded";
+                          const date = new Date(order.createdAt);
+                          return (
+                            <button
+                              key={order.id}
+                              type="button"
+                              onClick={() => setSelectedOrder(order)}
+                              className="flex min-h-[72px] w-full items-center justify-between gap-4 px-5 py-3 text-left hover:bg-subtle/50 cursor-pointer"
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-medium text-ink">{order.counterparty}</span>
+                                <span className="mt-1 block text-xs text-ash-gray">
+                                  {date.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} at {date.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })} · {getStatusLabel(order.status)}
+                                </span>
+                              </span>
+                              <span className="shrink-0 text-right tabular-nums">
+                                <span className={`block text-sm font-medium ${isInbound ? "text-deep-verdant" : "text-ink"}`}>
+                                  {isInbound ? "+" : "−"}{formatNgn(order.amountNgn)}
+                                </span>
+                                <span className="mt-1 block text-xs text-ash-gray">{order.amountUsdc.toFixed(4)} {order.asset}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
+
           {activeTab === "ramps" && (
             <motion.div
               key="ramps"
@@ -929,7 +936,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                   Airtime &amp; Bills
                 </h1>
                 <p className="text-sm text-ash-gray mt-1">
-                  Spend directly in ₦ from USDC or USDG without converting to a bank first.
+                  Pay for airtime, data, and bills from your stablecoin balance.
                 </p>
               </div>
               <AirtimePanel
@@ -937,6 +944,60 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
                 rate={rate}
                 onOrderUpdated={handleOrderMutation}
               />
+            </motion.div>
+          )}
+
+          {activeTab === "cards" && (
+            <motion.div
+              key="cards"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="mx-auto max-w-[620px] space-y-6"
+            >
+              <h1 className="text-[30px] font-normal tracking-[-0.03em] text-ink sm:text-[34px]">
+                Gbam card
+              </h1>
+
+              <div className="flex justify-center px-2 sm:px-0">
+                <div className="relative aspect-[1.586] w-full max-w-[400px] overflow-hidden rounded-[28px] bg-gradient-to-br from-[#444] via-[#252525] to-[#101010] p-7 text-white shadow-[0_22px_38px_rgba(0,0,0,0.24)] sm:p-8">
+                  <div aria-hidden="true" className="absolute -right-12 -top-10 h-40 w-40 rounded-[42%] bg-white/[0.045]" />
+                  <div aria-hidden="true" className="absolute right-[-42px] top-[72px] h-44 w-44 rotate-45 rounded-[34px] bg-black/20" />
+                  <div aria-hidden="true" className="absolute bottom-8 left-[39%] h-28 w-28 rounded-t-full bg-white/[0.045]" />
+                  <div aria-hidden="true" className="absolute bottom-0 right-0 h-8 w-32 bg-black/20" />
+                  <div className="relative flex items-start justify-between">
+                    <div className="flex items-center gap-2 text-lg font-semibold tracking-[-0.04em]">
+                      gbam
+                    </div>
+                    <span className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-white/75">
+                      Virtual
+                    </span>
+                  </div>
+                  <div className="absolute bottom-7 left-7 flex gap-1.5 text-sm tracking-[0.2em] text-white/90 sm:bottom-8 sm:left-8">
+                    <span>••</span><span>••••</span><span>••••</span><span>••••</span>
+                  </div>
+                </div>
+              </div>
+
+              <section className="rounded-[24px] border border-border/70 bg-surface p-6 shadow-[0_12px_28px_rgba(0,0,0,0.06)] sm:p-7" aria-labelledby="cards-coming-soon">
+                <span className="inline-flex rounded-full bg-subtle px-3 py-1 text-xs font-medium text-ash-gray">
+                  Coming soon
+                </span>
+                <h2 id="cards-coming-soon" className="mt-3 text-xl font-medium tracking-[-0.02em] text-ink">
+                  Your Gbam card is on the way
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-ash-gray">
+                  Card features are not available yet. You can’t create or use a card at this time.
+                </p>
+                <button
+                  type="button"
+                  disabled
+                  className="mt-5 min-h-[48px] w-full cursor-not-allowed rounded-full bg-gradient-to-b from-[#333] to-[#090909] px-5 text-sm font-semibold text-white opacity-80 shadow-[0_8px_16px_rgba(0,0,0,0.18)]"
+                >
+                  Coming soon
+                </button>
+              </section>
             </motion.div>
           )}
 
@@ -967,7 +1028,7 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
         aria-label="Mobile navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-md border-t border-border"
       >
-        <div className="grid grid-cols-4 h-16">
+        <div className="grid grid-cols-5 h-16">
           {navItems.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
@@ -992,11 +1053,11 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
       {/* Send Modal */}
       {showSendModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto relative">
+          <div className="relative w-full min-w-0 max-h-[92dvh] overflow-y-auto sm:max-w-lg">
             <button
               type="button"
               onClick={() => setShowSendModal(false)}
@@ -1022,11 +1083,11 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
       {/* Receive QR Modal */}
       {showReceiveModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto relative">
+          <div className="relative w-full min-w-0 max-h-[92dvh] overflow-y-auto sm:max-w-md">
             <button
               type="button"
               onClick={() => setShowReceiveModal(false)}
@@ -1038,7 +1099,6 @@ export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamDa
             <ReceivePanel
               wallet={wallet}
               rate={rate}
-              onSimulateIncoming={handleOrderMutation}
             />
           </div>
         </div>

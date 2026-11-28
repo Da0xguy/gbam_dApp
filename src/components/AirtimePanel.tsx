@@ -18,6 +18,7 @@ import {
   formatNgn,
   shortAddress,
 } from "@/lib/formatters";
+import { CopyButton } from "./CopyButton";
 import type {
   BillCategory,
   CarrierCode,
@@ -41,6 +42,7 @@ const DATA_PLANS = [
   { label: "11GB · 30 days", amountNgn: 5000 },
 ];
 const DISCOS = ["EKEDC Prepaid", "IKEDC Prepaid", "AEDC Prepaid", "IBEDC Prepaid"];
+const BILL_FULFILLMENT_AVAILABLE = false;
 
 export function AirtimePanel({
   wallet,
@@ -49,18 +51,18 @@ export function AirtimePanel({
 }: AirtimePanelProps) {
   const [billCategory, setBillCategory] = useState<BillCategory>("airtime");
   const [asset, setAsset] = useState<StablecoinAsset>("USDC");
-  const [phoneNumber, setPhoneNumber] = useState("0803 412 8890");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [carrier, setCarrier] = useState<CarrierCode>("MTN");
   const [carrierManuallySet, setCarrierManuallySet] = useState(false);
-  const [dataPlanLabel, setDataPlanLabel] = useState("1.5GB · 30 days");
-  const [disco, setDisco] = useState("EKEDC Prepaid");
-  const [meterNumber, setMeterNumber] = useState("45019283741");
-  const [amountInput, setAmountInput] = useState("1000");
-  const [simulateFailure, setSimulateFailure] = useState(false);
+  const [dataPlanLabel, setDataPlanLabel] = useState("");
+  const [disco, setDisco] = useState("");
+  const [meterNumber, setMeterNumber] = useState("");
+  const [amountInput, setAmountInput] = useState("");
 
   const [stepState, setStepState] = useState<"form" | "paying" | "vending" | "done">("form");
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [refundError, setRefundError] = useState<string | null>(null);
   const [refunding, setRefunding] = useState(false);
 
   useEffect(() => {
@@ -82,6 +84,7 @@ export function AirtimePanel({
   const validPhone = digitsCount === 11 || digitsCount === 13;
   const validMeter = meterNumber.replace(/\D/g, "").length >= 8;
   const canPay =
+    BILL_FULFILLMENT_AVAILABLE &&
     validNgn &&
     !insufficientBalance &&
     (billCategory === "electricity" ? validMeter : validPhone);
@@ -134,7 +137,7 @@ export function AirtimePanel({
       const vendRes = await apiFetch(`/api/orders/${createData.order.id}/vend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ simulateFailure }),
+          body: JSON.stringify({}),
       });
       const vendData = await vendRes.json();
       if (!vendRes.ok) throw new Error(vendData.error ?? "Paystack vend request failed.");
@@ -151,6 +154,7 @@ export function AirtimePanel({
   async function handleClaimRefund() {
     if (!activeOrder) return;
     setRefunding(true);
+    setRefundError(null);
     try {
       const res = await apiFetch(`/api/orders/${activeOrder.id}/refund`, {
         method: "POST",
@@ -159,7 +163,11 @@ export function AirtimePanel({
       if (res.ok && data.order) {
         setActiveOrder(data.order);
         onOrderUpdated(data.order, data.wallet);
+      } else {
+        setRefundError(data.error ?? "Refund settlement is unavailable.");
       }
+    } catch {
+      setRefundError("Refund settlement is unavailable. Please try again later.");
     } finally {
       setRefunding(false);
     }
@@ -169,6 +177,30 @@ export function AirtimePanel({
     setStepState("form");
     setActiveOrder(null);
     setErrorMsg(null);
+    setRefundError(null);
+  }
+
+  if (!BILL_FULFILLMENT_AVAILABLE) {
+    return (
+      <section className="card-elevated rounded-[24px] p-6 sm:p-8" aria-labelledby="bills-coming-soon">
+        <div className="flex items-start gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-electric-iris/10 text-electric-iris">
+            <Smartphone className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <span className="inline-flex rounded-full bg-subtle px-3 py-1 text-xs font-medium text-ash-gray">
+              Coming soon
+            </span>
+            <h2 id="bills-coming-soon" className="mt-3 text-lg font-medium text-ink">
+              Airtime &amp; Bills
+            </h2>
+            <p className="mt-1.5 text-sm leading-6 text-ash-gray">
+              Pay for airtime, data, and utility bills from your USDC or USDG balance. This feature is not available yet, and no payment will be taken.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   if (stepState !== "form" && activeOrder) {
@@ -178,7 +210,7 @@ export function AirtimePanel({
     const isProcessing = stepState === "paying" || stepState === "vending";
 
     return (
-      <div className="card-elevated rounded-[24px] p-6 sm:p-8 space-y-6">
+      <div className="card-elevated min-w-0 rounded-[24px] p-4 sm:p-8 space-y-6">
         <div className="flex items-start gap-3">
           <div
             className={`h-11 w-11 rounded-full flex items-center justify-center shrink-0 ${
@@ -201,55 +233,55 @@ export function AirtimePanel({
               <CheckCircle2 className="h-5 w-5" />
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm text-ash-gray">
               {isProcessing
                 ? stepState === "paying"
                   ? `Confirming ${activeOrder.asset} on Solana (Kora sponsored)...`
-                  : "Vending via Paystack Sandbox..."
+                  : "Submitting bill fulfillment request..."
                 : isFailed
-                  ? "Paystack vend failed after settlement"
+                  ? "Bill fulfillment unavailable. A refund is required."
                   : isRefunded
                     ? `${activeOrder.asset} refunded to wallet`
-                    : "Delivered via Paystack Sandbox"}
+                    : "Bill delivered"}
             </p>
             <h3 className="text-2xl font-normal tracking-[-0.03em] text-ink mt-0.5 tabular-nums">
               {formatNgn(activeOrder.amountNgn)}
             </h3>
             <p className="text-sm text-ash-gray mt-1">{activeOrder.counterparty}</p>
             {activeOrder.note && activeOrder.type === "electricity" && isSuccess && (
-              <p className="text-xs font-mono text-deep-verdant mt-1">{activeOrder.note}</p>
+            <p className="mt-1 break-all text-xs font-mono text-deep-verdant">{activeOrder.note}</p>
             )}
           </div>
         </div>
 
         <div className="border-t border-border pt-4 space-y-2.5 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-ash-gray">1. Solana {activeOrder.asset} settled</span>
-            <span className="font-mono text-xs text-ink">
-              {activeOrder.solanaSignature
-                ? shortAddress(activeOrder.solanaSignature, 6)
-                : "Pending"}
-            </span>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="min-w-0 text-ash-gray">1. Solana {activeOrder.asset} settled</span>
+            <div className="flex min-w-0 items-center gap-1">
+              <span title={activeOrder.solanaSignature} className="min-w-0 truncate font-mono text-xs text-ink">
+                {activeOrder.solanaSignature ? shortAddress(activeOrder.solanaSignature, 6) : "Pending"}
+              </span>
+              {activeOrder.solanaSignature && <CopyButton value={activeOrder.solanaSignature} label="Solana transaction signature" />}
+            </div>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-ash-gray">2. Network fee</span>
-            <span className="text-deep-verdant font-medium">₦0 · {activeOrder.relayer}</span>
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <span className="shrink-0 text-ash-gray">2. Network fee</span>
+            <span className="min-w-0 break-words text-right font-medium text-deep-verdant">₦0 · {activeOrder.relayer}</span>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-ash-gray">3. Paystack idempotent ref</span>
-            <span className="font-mono text-xs text-ink">
-              {isFailed
-                ? "Failed · Refund required"
-                : isRefunded
-                  ? "Reversed"
-                  : activeOrder.paystackReference ?? shortAddress(activeOrder.idempotencyKey, 6)}
-            </span>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="shrink-0 text-ash-gray">3. Paystack ref</span>
+            <div className="flex min-w-0 items-center gap-1">
+              <span title={activeOrder.paystackReference ?? activeOrder.idempotencyKey} className="min-w-0 truncate font-mono text-xs text-ink">
+                {isFailed ? "Failed · Refund required" : isRefunded ? "Reversed" : shortAddress(activeOrder.paystackReference ?? activeOrder.idempotencyKey, 7)}
+              </span>
+              {!isFailed && !isRefunded && <CopyButton value={activeOrder.paystackReference ?? activeOrder.idempotencyKey} label="payment reference" />}
+            </div>
           </div>
           {activeOrder.merchantCommissionNgn ? (
             <div className="flex items-center justify-between">
               <span className="text-ash-gray">Merchant commission (1.5%)</span>
-              <span className="text-deep-verdant tabular-nums">
+              <span className="break-words text-right text-deep-verdant tabular-nums">
                 +{formatNgn(activeOrder.merchantCommissionNgn)}
               </span>
             </div>
@@ -258,9 +290,10 @@ export function AirtimePanel({
 
         {isFailed && (
           <div className="space-y-3">
-            <p className="text-xs text-red-700 dark:text-red-400 leading-relaxed">
+            <p className="break-words text-xs leading-relaxed text-red-700 dark:text-red-400">
               {activeOrder.failureReason}
             </p>
+            {refundError && <p role="alert" className="text-xs text-red-700 dark:text-red-400">{refundError}</p>}
             <button
               type="button"
               onClick={handleClaimRefund}
@@ -268,7 +301,7 @@ export function AirtimePanel({
               className="w-full min-h-[48px] rounded-full bg-electric-iris hover:bg-electric-iris-hover text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               {refunding ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
-              Claim instant {activeOrder.amountUsdc.toFixed(4)} {activeOrder.asset} refund
+              Request {activeOrder.amountUsdc.toFixed(4)} {activeOrder.asset} refund
             </button>
           </div>
         )}
@@ -302,9 +335,6 @@ export function AirtimePanel({
             type="button"
             onClick={() => {
               setBillCategory(id);
-              if (id === "electricity" && Number(amountInput) < 2000) {
-                setAmountInput("5000");
-              }
             }}
             className={`flex-1 min-h-[38px] rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               billCategory === id
@@ -351,6 +381,7 @@ export function AirtimePanel({
               onChange={(e) => setDisco(e.target.value)}
               className="w-full min-h-[46px] rounded-2xl bg-canvas border border-border px-4 text-sm text-ink focus:outline-none focus:border-electric-iris"
             >
+              <option value="" disabled>Select a provider</option>
               {DISCOS.map((d) => (
                 <option key={d} value={d}>
                   {d}
@@ -367,7 +398,7 @@ export function AirtimePanel({
               type="text"
               value={meterNumber}
               onChange={(e) => setMeterNumber(e.target.value)}
-              className="w-full min-h-[48px] rounded-2xl bg-canvas border border-border px-4 text-base font-mono tabular-nums text-ink focus:outline-none focus:border-electric-iris"
+                className="w-full min-h-[48px] rounded-2xl bg-canvas border border-border px-4 text-base font-mono tabular-nums text-ink focus:outline-none focus:border-electric-iris"
             />
           </div>
         </div>
@@ -449,6 +480,7 @@ export function AirtimePanel({
             step="50"
             value={amountInput}
             onChange={(e) => setAmountInput(e.target.value)}
+            placeholder="Enter amount"
             className="w-full min-h-[52px] rounded-2xl bg-canvas border border-border pl-9 pr-4 text-xl font-normal tracking-[-0.02em] tabular-nums text-ink focus:outline-none focus:border-electric-iris"
           />
         </div>
@@ -494,24 +526,13 @@ export function AirtimePanel({
         </div>
       </div>
 
-      <label className="flex items-center gap-3 cursor-pointer select-none min-h-[36px]">
-        <input
-          type="checkbox"
-          checked={simulateFailure}
-          onChange={(e) => setSimulateFailure(e.target.checked)}
-          className="h-4 w-4 accent-electric-iris rounded"
-        />
-        <span className="text-xs text-ash-gray">
-          Simulate Paystack vend failure (test instant refund path)
-        </span>
-      </label>
-
       {insufficientBalance && (
         <p className="text-xs text-red-600 dark:text-red-400">
           Insufficient {asset} balance. Available: {availableAsset.toFixed(4)} {asset}.
         </p>
       )}
       {errorMsg && <p className="text-xs text-red-600 dark:text-red-400">{errorMsg}</p>}
+      <p className="text-xs text-ash-gray">Bill payments are unavailable until bill fulfillment is connected. No payment will be taken.</p>
 
       <button
         type="submit"

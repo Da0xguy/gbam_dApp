@@ -55,8 +55,8 @@ export function WalletModeModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-xs sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="wallet-mode-title">
-      <section className="w-full max-w-lg space-y-5 rounded-t-[24px] border border-border bg-surface p-6 sm:rounded-[24px] sm:p-8">
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/40 p-3 backdrop-blur-xs sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="wallet-mode-title">
+      <section className="w-full min-w-0 max-h-[92dvh] max-w-lg space-y-5 overflow-y-auto rounded-t-[24px] border border-border bg-surface p-4 sm:rounded-[24px] sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs text-ash-gray">Privy account</p>
@@ -68,7 +68,7 @@ export function WalletModeModal({
         <div className="rounded-2xl bg-subtle/70 p-4">
           <p className="flex items-center gap-2 text-sm font-medium text-ink"><ShieldCheck className="h-4 w-4 text-deep-verdant" />Signed in with</p>
           <ul className="mt-3 space-y-2 text-sm text-ash-gray">
-            {methods.map((method) => <li key={method} className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-deep-verdant" />{method}</li>)}
+            {methods.map((method) => <li key={method} className="flex min-w-0 items-start gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-deep-verdant" /><span className="min-w-0 break-all">{method}</span></li>)}
             {methods.length === 0 && <li>Privy authenticated account</li>}
           </ul>
           {!user?.email && <button type="button" onClick={linkEmail} className="mt-3 text-xs font-medium text-electric-iris hover:underline">Link an email address</button>}

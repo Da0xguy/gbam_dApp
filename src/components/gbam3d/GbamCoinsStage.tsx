@@ -13,7 +13,7 @@ import { createWordLayout, sampleWordCoinTargets } from "./letterPaths";
 interface GbamCoinsStageProps {
   progressRef: React.MutableRefObject<number>;
   reducedMotion: boolean;
-  onReady?: () => void;
+  darkMode: boolean;
 }
 
 interface CoinAgent {
@@ -43,6 +43,32 @@ const TOTAL_COINS = COIN_PER_TYPE * 4;
 const _dummy = new THREE.Object3D();
 const _pos = new THREE.Vector3();
 
+function createBoldLetterTexture(char: string): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.height = 256;
+  let ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not create the animated wordmark");
+
+  const fontFamily = window.getComputedStyle(document.body).fontFamily;
+  ctx.font = `700 220px ${fontFamily}`;
+  canvas.width = Math.ceil(ctx.measureText(char).width + 32);
+  ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not create the animated wordmark");
+  ctx.font = `700 220px ${fontFamily}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#ffffff";
+  ctx.lineWidth = 7;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.strokeText(char, canvas.width / 2, 210);
+  ctx.fillText(char, canvas.width / 2, 210);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 function clamp(v: number, a: number, b: number): number {
   return v < a ? a : v > b ? b : v;
 }
@@ -65,11 +91,9 @@ function mulberry32(seed: number) {
 export function GbamCoinsStage({
   progressRef,
   reducedMotion,
-  onReady,
+  darkMode,
 }: GbamCoinsStageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const onReadyRef = useRef(onReady);
-  onReadyRef.current = onReady;
   const [contextLost, setContextLost] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
 
@@ -101,7 +125,6 @@ export function GbamCoinsStage({
       });
     } catch {
       setWebglFailed(true);
-      onReadyRef.current?.();
       return;
     }
 
@@ -133,7 +156,7 @@ export function GbamCoinsStage({
     canvas.addEventListener("webglcontextrestored", onContextRestored);
 
     const scene = new THREE.Scene();
-    const bgHex = 0xf3f1ec;
+    const bgHex = darkMode ? 0x09090d : 0xf3f1ec;
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.Fog(bgHex, 14, 34);
 
@@ -194,77 +217,68 @@ export function GbamCoinsStage({
     shadowPlane.position.set(0, -1.2, -0.2);
     stageGroup.add(shadowPlane);
 
-    // Materials for GBAM!!! and GBAM!! extruded letters
-    const letterPrimaryMat = new THREE.MeshPhysicalMaterial({
-      color: 0x16141c,
-      metalness: 0.72,
-      roughness: 0.24,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.18,
-    });
-
-    const letterIrisMat = new THREE.MeshPhysicalMaterial({
-      color: 0x8052ff,
-      metalness: 0.55,
-      roughness: 0.2,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
-    });
-
-    const letterVerdantMat = new THREE.MeshPhysicalMaterial({
-      color: 0x15846e,
-      metalness: 0.6,
-      roughness: 0.22,
-      clearcoat: 0.7,
-      clearcoatRoughness: 0.14,
-    });
-
-    const letterGoldMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe39e17,
-      metalness: 0.78,
-      roughness: 0.2,
-      clearcoat: 0.7,
-      clearcoatRoughness: 0.14,
-    });
-
-    // Build start word ("GBAM!!!") and end word ("GBAM!!")
-    const wordScale = 0.82;
-    const startLayout = createWordLayout("GBAM!!!", wordScale);
-    const endLayout = createWordLayout("GBAM!!", wordScale);
+    // Build the same lowercase gbam! wordmark at both ends of the coin transition
+    const wordScale = 1.12;
+    const startLayout = createWordLayout("gbam!", wordScale);
+    const endLayout = createWordLayout("gbam!", wordScale);
 
     const startWordGroup = new THREE.Group();
     const endWordGroup = new THREE.Group();
     stageGroup.add(startWordGroup);
     stageGroup.add(endWordGroup);
+    const wordmarkMaterials: THREE.MeshPhysicalMaterial[] = [];
+    const wordmarkGeometries: THREE.PlaneGeometry[] = [];
+    const wordmarkTextures: THREE.CanvasTexture[] = [];
+    const letterColors = darkMode
+      ? [0x86a9d4, 0xd6b574, 0x72b7a3, 0xad9ae0, 0xb8a7e4]
+      : [0x3f638c, 0x9a762f, 0x267566, 0x5c4c91, 0x9382cf];
+
+    const makeLetterGroup = (char: string, width: number, height: number, color: number) => {
+      const group = new THREE.Group();
+      const texture = createBoldLetterTexture(char);
+      const geometry = new THREE.PlaneGeometry(width, height);
+      wordmarkTextures.push(texture);
+      wordmarkGeometries.push(geometry);
+
+      // Layer the same bold glyph to retain the dimensional look of the wordmark.
+      for (let layer = 0; layer < 5; layer++) {
+        const shade = layer === 4
+          ? color
+          : new THREE.Color(color).multiplyScalar(darkMode ? 0.82 : 0.62).getHex();
+        const material = new THREE.MeshPhysicalMaterial({
+          color: shade,
+          map: texture,
+          transparent: true,
+          opacity: darkMode
+            ? layer === 4 ? 0.24 : 0.045
+            : layer === 4 ? 0.11 : 0.025,
+          alphaTest: 0.025,
+          metalness: 0.5,
+          roughness: 0.23,
+          clearcoat: 0.65,
+          emissive: darkMode ? shade : 0x000000,
+          emissiveIntensity: darkMode ? 0.18 : 0,
+          side: THREE.DoubleSide,
+        });
+        wordmarkMaterials.push(material);
+        const face = new THREE.Mesh(geometry, material);
+        face.position.z = layer * 0.025;
+        group.add(face);
+      }
+
+      return group;
+    };
 
     const startGlyphMeshes = startLayout.glyphs.map((g, idx) => {
-      const mat =
-        g.char === "!"
-          ? idx === 4
-            ? letterIrisMat
-            : idx === 5
-              ? letterGoldMat
-              : letterVerdantMat
-          : letterPrimaryMat;
-      const mesh = new THREE.Mesh(g.geometry, mat);
+      const mesh = makeLetterGroup(g.char, g.width, g.height, letterColors[idx] ?? 0x8052ff);
       mesh.position.set(g.centerX, g.centerY, 0);
-      mesh.castShadow = !isSoftwareGl;
-      mesh.receiveShadow = !isSoftwareGl;
       startWordGroup.add(mesh);
       return { mesh, baseX: g.centerX, baseY: g.centerY, char: g.char, index: idx };
     });
 
     const endGlyphMeshes = endLayout.glyphs.map((g, idx) => {
-      const mat =
-        g.char === "!"
-          ? idx === 4
-            ? letterIrisMat
-            : letterVerdantMat
-          : letterPrimaryMat;
-      const mesh = new THREE.Mesh(g.geometry, mat);
+      const mesh = makeLetterGroup(g.char, g.width, g.height, letterColors[idx] ?? 0x8052ff);
       mesh.position.set(g.centerX, g.centerY, 0);
-      mesh.castShadow = !isSoftwareGl;
-      mesh.receiveShadow = !isSoftwareGl;
       endWordGroup.add(mesh);
       return { mesh, baseX: g.centerX, baseY: g.centerY, char: g.char, index: idx };
     });
@@ -309,9 +323,9 @@ export function GbamCoinsStage({
       return { cfg, rimMat, faceMat, inst };
     });
 
-    // Deterministic target positions sampled directly on GBAM!!! and GBAM!! silhouettes
-    const startTargets = sampleWordCoinTargets("GBAM!!!", TOTAL_COINS, wordScale, 4211);
-    const endTargets = sampleWordCoinTargets("GBAM!!", TOTAL_COINS, wordScale, 8923);
+    // Deterministic coin targets sampled directly from the lowercase gbam! silhouette
+    const startTargets = sampleWordCoinTargets("gbam!", TOTAL_COINS, wordScale, 4211);
+    const endTargets = sampleWordCoinTargets("gbam!", TOTAL_COINS, wordScale, 8923);
 
     const rng = mulberry32(202611);
     const agents: CoinAgent[] = [];
@@ -368,8 +382,8 @@ export function GbamCoinsStage({
       camera.position.set(0, 0.15, clamp(computedDist, 7.6, 17.5));
       camera.lookAt(0, -0.15, 0);
 
-      // Lift stageGroup slightly upward on desktop so lower-center text panels sit cleanly underneath
-      stageGroup.position.y = aspect < 0.8 ? 0.78 : 0.72;
+      // Keep the wordmark behind the centered hero copy.
+      stageGroup.position.y = aspect < 0.8 ? 0.34 : 0.22;
       const groupScale = aspect < 0.7 ? 0.84 : 1.0;
       stageGroup.scale.setScalar(groupScale);
     }
@@ -598,10 +612,9 @@ export function GbamCoinsStage({
       }
     }
 
-    // Initial synchronous draw & readiness signal
+    // Draw immediately so the stage appears as soon as WebGL is ready.
     updateScene(progressRef.current, 0.016);
     renderer.render(scene, camera);
-    onReadyRef.current?.();
 
     if (isSoftwareGl) {
       afterDraw(tick);
@@ -620,10 +633,9 @@ export function GbamCoinsStage({
 
       startLayout.glyphs.forEach((g) => g.geometry.dispose());
       endLayout.glyphs.forEach((g) => g.geometry.dispose());
-      letterPrimaryMat.dispose();
-      letterIrisMat.dispose();
-      letterVerdantMat.dispose();
-      letterGoldMat.dispose();
+      wordmarkGeometries.forEach((geometry) => geometry.dispose());
+      wordmarkMaterials.forEach((material) => material.dispose());
+      wordmarkTextures.forEach((texture) => texture.dispose());
 
       coinGeo.dispose();
       coinPools.forEach((p) => {
@@ -641,21 +653,22 @@ export function GbamCoinsStage({
         container.removeChild(canvas);
       }
     };
-  }, [progressRef, reducedMotion]);
+  }, [darkMode, progressRef, reducedMotion]);
 
   if (webglFailed) {
     return (
       <div
         aria-hidden="true"
-        className="fixed inset-0 z-0 flex items-start justify-center bg-[#f3f1ec] pt-28"
+        className="fixed inset-0 z-0 flex items-start justify-center bg-canvas pt-28"
       >
         <div className="flex flex-col items-center gap-4 px-6 text-center">
-          <img
-            src="/assets/gbam-wordmark-tight.jpeg"
-            alt="gbam"
-            className="h-auto w-[min(78vw,620px)] object-contain mix-blend-multiply"
-          />
-          <div className="flex items-center gap-3 text-xs font-medium text-[#0d0c0b]/70">
+          <span
+            style={{ fontFamily: '"PP Neue Montreal", PPNeueMontreal, var(--font-sans)' }}
+            className="text-[clamp(72px,24vw,300px)] font-bold leading-none tracking-[-0.07em] text-ink"
+          >
+            gbam
+          </span>
+          <div className="flex items-center gap-3 text-xs font-medium text-ink/70">
             <span>USDC</span>
             <span>·</span>
             <span>USDG</span>
@@ -670,7 +683,7 @@ export function GbamCoinsStage({
   }
 
   return (
-    <div className="fixed inset-0 z-0 overflow-hidden bg-[#f3f1ec] pointer-events-none">
+    <div className="fixed inset-0 z-0 overflow-hidden bg-canvas pointer-events-none">
       <div ref={mountRef} className="w-full h-full" />
 
       {/* Subtle warm editorial wash & grain keeping lower text high-contrast */}
@@ -680,11 +693,11 @@ export function GbamCoinsStage({
       />
       <div
         aria-hidden="true"
-        className="landing-grain pointer-events-none absolute -inset-1/2 opacity-[0.09] mix-blend-multiply"
+        className="landing-grain pointer-events-none absolute -inset-1/2 opacity-[0.09] mix-blend-multiply dark:mix-blend-screen dark:opacity-[0.05]"
       />
 
       {contextLost && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#f3f1ec]/95 text-sm text-[#0d0c0b]">
+        <div className="absolute inset-0 flex items-center justify-center bg-canvas/95 text-sm text-ink">
           Restoring 3D stage…
         </div>
       )}

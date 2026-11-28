@@ -3,28 +3,25 @@ import { apiFetch } from "@/lib/api-fetch";
 import { getAssetRateNgn } from "@/lib/rate";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Loader2, Sparkles } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { formatNgn, shortAddress } from "@/lib/formatters";
 import { buildSolanaPayUrl } from "@/lib/solana-uri";
-import type { OrderRecord, RateInfo, StablecoinAsset, WalletProfile } from "@/lib/types";
+import type { RateInfo, StablecoinAsset, WalletProfile } from "@/lib/types";
 import { SolanaPayQr } from "./SolanaPayQr";
 
 interface ReceivePanelProps {
   wallet: WalletProfile;
   rate: RateInfo;
-  onSimulateIncoming: (order: OrderRecord, updatedWallet: WalletProfile) => void;
 }
 
 export function ReceivePanel({
   wallet,
   rate,
-  onSimulateIncoming,
 }: ReceivePanelProps) {
   const [asset, setAsset] = useState<StablecoinAsset>("USDC");
-  const [requestNgn, setRequestNgn] = useState("5000");
+  const [requestNgn, setRequestNgn] = useState("");
   const [reference, setReference] = useState("");
   const [copiedField, setCopiedField] = useState<"handle" | "link" | null>(null);
-  const [simulating, setSimulating] = useState(false);
 
   const parsedNgn = Number(requestNgn);
   const validNgn = Number.isFinite(parsedNgn) && parsedNgn > 0;
@@ -35,12 +32,16 @@ export function ReceivePanel({
   useEffect(() => {
     let cancelled = false;
     async function refreshRef() {
+      if (!validNgn) {
+        setReference(wallet.address);
+        return;
+      }
       try {
         const res = await apiFetch("/api/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            amountNgn: validNgn ? parsedNgn : 5000,
+            amountNgn: parsedNgn,
             type: "send",
             asset,
           }),
@@ -82,33 +83,10 @@ export function ReceivePanel({
     }
   }
 
-  async function handleSimulateReceive() {
-    setSimulating(true);
-    try {
-      const res = await apiFetch("/api/wallet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "simulate_receive",
-          handle: wallet.handle,
-          asset,
-          amountNgn: validNgn ? parsedNgn : 5000,
-          senderName: "chidi@gbam.sol",
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.order && data.wallet) {
-        onSimulateIncoming(data.order, data.wallet);
-      }
-    } finally {
-      setSimulating(false);
-    }
-  }
-
   return (
-    <div className="card-elevated rounded-[24px] p-6 sm:p-8 space-y-6">
-      <div className="flex items-start justify-between gap-3">
-        <div>
+    <div className="card-elevated min-w-0 rounded-[24px] p-4 sm:p-8 space-y-6">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-xl font-normal tracking-[-0.02em] text-ink">
             Receive money
           </h2>
@@ -141,7 +119,7 @@ export function ReceivePanel({
             onClick={() => handleCopy("handle", wallet.handle)}
             className="inline-flex items-center gap-2 min-h-[38px] px-4 rounded-full bg-subtle text-sm font-medium text-ink hover:opacity-85 transition-opacity cursor-pointer"
           >
-            <span>{wallet.handle}</span>
+            <span className="max-w-[72vw] truncate">{wallet.handle}</span>
             {copiedField === "handle" ? (
               <Check className="h-3.5 w-3.5 text-deep-verdant" />
             ) : (
@@ -169,6 +147,7 @@ export function ReceivePanel({
             step="500"
             value={requestNgn}
             onChange={(e) => setRequestNgn(e.target.value)}
+            placeholder="Enter amount"
             className="w-full min-h-[46px] rounded-2xl bg-canvas border border-border pl-9 pr-4 text-base tabular-nums text-ink focus:outline-none focus:border-electric-iris"
           />
         </div>
@@ -179,7 +158,7 @@ export function ReceivePanel({
         )}
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div>
         <button
           type="button"
           onClick={() => handleCopy("link", solanaPayUrl)}
@@ -198,19 +177,6 @@ export function ReceivePanel({
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={handleSimulateReceive}
-          disabled={simulating}
-          className="flex-1 min-h-[46px] rounded-full bg-ink text-canvas disabled:opacity-50 text-sm font-medium flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap px-4"
-        >
-          {simulating ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Sparkles className="h-4 w-4" />
-          )}
-          Simulate incoming pay
-        </button>
       </div>
     </div>
   );

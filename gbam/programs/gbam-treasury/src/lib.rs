@@ -170,6 +170,7 @@ mod gbam_treasury {
         order_hash: [u8; 32],
         beneficiary: Pubkey,
         token_amount: u64,
+        spread_amount: u64,
         ngn_amount_kobo: u64,
         quoted_rate_ngn_per_usd_x10_000: u64,
     ) -> Result<()> {
@@ -186,6 +187,10 @@ mod gbam_treasury {
             (*ctx.accounts.destination).owner == beneficiary,
             GbamError::InvalidDestination
         );
+        require!(
+            (*ctx.accounts.spread_destination).owner == ctx.accounts.settlement_authority.key(),
+            GbamError::InvalidDestination
+        );
 
         let mint_key = ctx.accounts.mint.key();
         let receipt = &mut ctx.accounts.receipt;
@@ -193,6 +198,7 @@ mod gbam_treasury {
         receipt.beneficiary = beneficiary;
         receipt.mint = mint_key;
         receipt.token_amount = token_amount;
+        receipt.spread_token_amount = spread_amount;
         receipt.ngn_amount_kobo = ngn_amount_kobo;
         receipt.quoted_rate_ngn_per_usd_x10_000 = quoted_rate_ngn_per_usd_x10_000;
         receipt.settled_at = Clock::get()?.unix_timestamp;
@@ -217,12 +223,34 @@ mod gbam_treasury {
             mint_decimals(&ctx.accounts.mint)?,
         )?;
 
+        if spread_amount > 0 {
+            transfer_checked(
+                CpiContext::new(
+                    ctx.accounts.token_program.key(),
+                    TransferChecked {
+                        from: ctx.accounts.vault.to_account_info(),
+                        mint: ctx.accounts.mint.to_account_info(),
+                        to: ctx.accounts.spread_destination.to_account_info(),
+                        authority: ctx.accounts.vault_authority.to_account_info(),
+                    },
+                )
+                .with_signer(&[&[
+                    b"vault-authority",
+                    config.key().as_ref(),
+                    &[config.vault_authority_bump],
+                ]]),
+                spread_amount,
+                mint_decimals(&ctx.accounts.mint)?,
+            )?;
+        }
+
         emit!(OnrampReleased {
             config: config.key(),
             order_hash,
             beneficiary,
             mint: mint_key,
             token_amount,
+            spread_token_amount: spread_amount,
             ngn_amount_kobo,
             quoted_rate_ngn_per_usd_x10_000,
         });
@@ -539,6 +567,13 @@ pub struct ReleaseOnramp<'info> {
         token::token_program = token_program
     )]
     pub destination: Box<InterfaceAccount<'info, TokenAccount>>,
+    #[account(
+        mut,
+        token::mint = mint.key(),
+        token::token_program = token_program,
+        constraint = spread_destination.owner == settlement_authority.key() @ GbamError::InvalidDestination
+    )]
+    pub spread_destination: Box<InterfaceAccount<'info, TokenAccount>>,
     /// CHECK: mint; validated against the config in the handler.
     pub mint: UncheckedAccount<'info>,
     pub token_program: Interface<'info, TokenInterface>,
@@ -693,6 +728,7 @@ pub struct OnRampReceipt {
     pub mint: Pubkey,
     /// Base units.
     pub token_amount: u64,
+    pub spread_token_amount: u64,
     /// NGN amount in kobo.
     pub ngn_amount_kobo: u64,
     /// NGN per USD, scaled by 10_000 (e.g. 1_500 NGN/USD = 15_000_000).
@@ -763,6 +799,7 @@ pub struct OnrampReleased {
     pub beneficiary: Pubkey,
     pub mint: Pubkey,
     pub token_amount: u64,
+    pub spread_token_amount: u64,
     pub ngn_amount_kobo: u64,
     pub quoted_rate_ngn_per_usd_x10_000: u64,
 }

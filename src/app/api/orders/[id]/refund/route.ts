@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateDemoSignature } from "@/lib/solana";
 import { readStore, writeStore } from "@/lib/store";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
 
@@ -39,12 +38,8 @@ export async function POST(
     return NextResponse.json({ error: "Wallet account not found." }, { status: 404 });
   }
 
-  const asset = order.asset ?? "USDC";
-  wallet.balances[asset] = Number(((wallet.balances[asset] ?? 0) + order.amountUsdc).toFixed(4));
-  order.status = "refunded";
-  order.refundSignature = generateDemoSignature(`refund_${order.reference}`);
-  order.updatedAt = new Date().toISOString();
-
-  writeStore(store);
-  return NextResponse.json({ order, wallet });
+  return NextResponse.json(
+    { error: "On-chain refund settlement is unavailable. No local balance was credited." },
+    { status: 503 }
+  );
 }

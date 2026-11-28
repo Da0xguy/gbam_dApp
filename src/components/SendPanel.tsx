@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useSignAndSendTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { ArrowUpRight, CheckCircle2, Globe, Landmark, Loader2, Search, ShieldCheck } from "lucide-react";
 import { formatNgn, formatUsdc, shortAddress } from "@/lib/formatters";
+import { CopyButton } from "./CopyButton";
 import type {
   OrderRecord,
   RateInfo,
@@ -25,7 +26,6 @@ interface SendPanelProps {
   onSuccess: (order: OrderRecord, updatedWallet: WalletProfile) => void;
 }
 
-const QUICK_HANDLES = ["ada@gbam.sol", "amaka@gbam.sol", "chidi@gbam.sol", "saro@gbam.sol"];
 const PRESET_AMOUNTS = [1000, 5000, 15000, 50000];
 const NG_BANKS = ["GTBank", "Access Bank", "Zenith Bank", "Kuda Microfinance", "OPay", "UBA"];
 const TARGET_CHAINS = ["Base", "Arbitrum", "Optimism", "Ethereum"];
@@ -41,9 +41,7 @@ export function SendPanel({
 }: SendPanelProps) {
   const { signAndSendTransaction } = useSignAndSendTransaction();
   const { wallets: solanaWallets } = useWallets();
-  const defaultQuickHandle =
-    initialRecipient ||
-    (wallet.handle === "amaka@gbam.sol" ? "tunde@gbam.sol" : "amaka@gbam.sol");
+  const defaultQuickHandle = initialRecipient ?? "";
 
   const [sendMode, setSendMode] = useState<"handle" | "bank" | "crosschain">(initialMode);
   const [asset, setAsset] = useState<StablecoinAsset>("USDC");
@@ -295,17 +293,17 @@ export function SendPanel({
 
   if (completedOrder) {
     return (
-      <div className="card-elevated rounded-[24px] p-6 sm:p-8 space-y-6">
+      <div className="card-elevated min-w-0 rounded-[24px] p-4 sm:p-8 space-y-6">
         <div className="flex items-start gap-3.5">
           <div className="h-11 w-11 rounded-full bg-deep-verdant/15 text-deep-verdant flex items-center justify-center shrink-0">
             <CheckCircle2 className="h-5 w-5" />
           </div>
-          <div>
-            <p className="text-xs text-ash-gray">{completedOrder.routeLabel}</p>
+          <div className="min-w-0">
+            <p className="break-words text-xs text-ash-gray">{completedOrder.routeLabel}</p>
             <h3 className="text-2xl font-normal tracking-[-0.03em] text-ink mt-0.5 tabular-nums">
               {formatNgn(completedOrder.amountNgn)}
             </h3>
-            <p className="text-sm text-ash-gray mt-1 tabular-nums">
+            <p className="mt-1 break-words text-sm text-ash-gray tabular-nums">
               {completedOrder.amountUsdc.toFixed(4)} {completedOrder.asset} to{" "}
               {completedOrder.counterparty}
             </p>
@@ -313,22 +311,25 @@ export function SendPanel({
         </div>
 
         <div className="border-t border-border pt-4 space-y-2.5 text-sm">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-ash-gray">Network fee</span>
-            <span className="text-ash-gray font-medium">{completedOrder.feeSponsored ? "Sponsored" : "Paid in SOL by sender"}</span>
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <span className="shrink-0 text-ash-gray">Network fee</span>
+            <span className="min-w-0 break-words text-right font-medium text-ash-gray">{completedOrder.feeSponsored ? "Sponsored" : "Paid in SOL by sender"}</span>
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-ash-gray">Locked rate vs mid-market</span>
-            <span className="text-ink tabular-nums">
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <span className="shrink-0 text-ash-gray">Locked rate vs mid-market</span>
+            <span className="min-w-0 break-words text-right text-ink tabular-nums">
               ₦{completedOrder.rateNgnPerUsd.toLocaleString("en-NG")} (Mid: ₦
               {completedOrder.midRateNgn.toLocaleString("en-NG")})
             </span>
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-ash-gray">Solana signature</span>
-            <span className="font-mono text-xs text-ink">
-              {shortAddress(completedOrder.solanaSignature ?? "", 8)}
-            </span>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="shrink-0 text-ash-gray">Solana signature</span>
+            <div className="flex min-w-0 items-center gap-1">
+              <span title={completedOrder.solanaSignature} className="min-w-0 truncate font-mono text-xs text-ink">
+                {shortAddress(completedOrder.solanaSignature ?? "", 8)}
+              </span>
+              {completedOrder.solanaSignature && <CopyButton value={completedOrder.solanaSignature} label="Solana transaction signature" />}
+            </div>
           </div>
         </div>
 
@@ -347,7 +348,7 @@ export function SendPanel({
   }
 
   return (
-    <form onSubmit={handleSend} className="card-elevated rounded-[24px] p-6 sm:p-8 space-y-6">
+    <form onSubmit={handleSend} className="card-elevated min-w-0 rounded-[24px] p-4 sm:p-8 space-y-6">
       {/* Mode switcher */}
       <div className="inline-flex w-full p-1 rounded-full bg-subtle gap-1">
         {(
@@ -419,23 +420,6 @@ export function SendPanel({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {QUICK_HANDLES.filter((h) => h !== wallet.handle).map((handle) => (
-              <button
-                key={handle}
-                type="button"
-                onClick={() => setRecipientInput(handle)}
-                className={`min-h-[34px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  recipientInput.trim().toLowerCase() === handle
-                    ? "bg-ink text-canvas"
-                    : "bg-subtle text-ash-gray hover:text-ink"
-                }`}
-              >
-                {handle}
-              </button>
-            ))}
-          </div>
-
           {resolved && (
             <div className="text-xs text-deep-verdant flex flex-wrap items-center justify-between gap-2 pt-1">
               <span>
@@ -449,7 +433,7 @@ export function SendPanel({
               </span>
             </div>
           )}
-          {resolveError && <p className="text-xs text-red-600 dark:text-red-400">{resolveError}</p>}
+          {resolveError && <p className="break-words text-xs text-red-600 dark:text-red-400">{resolveError}</p>}
         </div>
       )}
 
@@ -620,11 +604,11 @@ export function SendPanel({
       )}
 
       {insufficientBalance && (
-        <p className="text-xs text-red-600 dark:text-red-400">
+        <p className="break-words text-xs text-red-600 dark:text-red-400">
           Insufficient {asset} balance. Available: {availableAssetBalance.toFixed(4)} {asset}.
         </p>
       )}
-      {submitError && <p className="text-xs text-red-600 dark:text-red-400">{submitError}</p>}
+      {submitError && <p className="break-words text-xs text-red-600 dark:text-red-400">{submitError}</p>}
 
       <button
         type="submit"

@@ -152,11 +152,16 @@ export async function releaseTreasuryOnramp(args: {
   beneficiary: string;
   asset: StablecoinAsset;
   tokenAmount: number;
+  spreadAmount: number;
   amountNgn: number;
   rateNgnPerUsd: number;
 }) {
+  if (!Number.isFinite(args.tokenAmount) || args.tokenAmount <= 0 || !Number.isFinite(args.spreadAmount) || args.spreadAmount < 0) {
+    throw new Error("Onramp payout and spread must be valid token amounts.");
+  }
+  const totalTokenAmount = args.tokenAmount + args.spreadAmount;
   const { connection, settlementAuthority, programId, config, vaultAuthority, mint, tokenProgram, vault } =
-    await getReadyTreasury(args.asset, BigInt(Math.round(args.tokenAmount * 1_000_000)));
+    await getReadyTreasury(args.asset, BigInt(Math.round(totalTokenAmount * 1_000_000)));
   const beneficiary = new PublicKey(args.beneficiary);
   const orderHash = digest(args.paystackReference);
   const [receipt] = await PublicKey.findProgramAddress(
@@ -180,24 +185,32 @@ export async function releaseTreasuryOnramp(args: {
     [beneficiary.toBytes(), tokenProgram.toBytes(), mint.toBytes()],
     ASSOCIATED_TOKEN_PROGRAM_ID
   );
-  const createDestinationAta = new TransactionInstruction({
+  const [spreadDestination] = await PublicKey.findProgramAddress(
+    [settlementAuthority.publicKey.toBytes(), tokenProgram.toBytes(), mint.toBytes()],
+    ASSOCIATED_TOKEN_PROGRAM_ID
+  );
+  const createAtaInstruction = (owner: PublicKey, ata: PublicKey) => new TransactionInstruction({
     programId: ASSOCIATED_TOKEN_PROGRAM_ID,
     keys: [
       { pubkey: settlementAuthority.publicKey, isSigner: true, isWritable: true },
-      { pubkey: destination, isSigner: false, isWritable: true },
-      { pubkey: beneficiary, isSigner: false, isWritable: false },
+      { pubkey: ata, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: false, isWritable: false },
       { pubkey: mint, isSigner: false, isWritable: false },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
       { pubkey: tokenProgram, isSigner: false, isWritable: false },
     ],
     data: Buffer.from([1]),
   });
+  const createAtas = destination.equals(spreadDestination)
+    ? [createAtaInstruction(beneficiary, destination)]
+    : [createAtaInstruction(beneficiary, destination), createAtaInstruction(settlementAuthority.publicKey, spreadDestination)];
   const instruction = anchorInstruction(
     "release_onramp",
     Buffer.concat([
       orderHash,
       beneficiary.toBytes(),
       u64(BigInt(Math.round(args.tokenAmount * 1_000_000))),
+      u64(BigInt(Math.round(args.spreadAmount * 1_000_000))),
       u64(BigInt(Math.round(args.amountNgn * 100))),
       u64(BigInt(Math.round(args.rateNgnPerUsd * 10_000))),
     ]),
@@ -208,6 +221,7 @@ export async function releaseTreasuryOnramp(args: {
       { pubkey: receipt, isSigner: false, isWritable: true },
       { pubkey: vault, isSigner: false, isWritable: true },
       { pubkey: destination, isSigner: false, isWritable: true },
+      { pubkey: spreadDestination, isSigner: false, isWritable: true },
       { pubkey: mint, isSigner: false, isWritable: false },
       { pubkey: tokenProgram, isSigner: false, isWritable: false },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
@@ -218,10 +232,10 @@ export async function releaseTreasuryOnramp(args: {
   const transaction = new Transaction({
     feePayer: settlementAuthority.publicKey,
     recentBlockhash: latest.blockhash,
-  }).add(createDestinationAta, instruction);
+  }).add(...createAtas, instruction);
   const signature = await sendAndConfirmTransaction(connection, transaction, [settlementAuthority], {
     commitment: "confirmed",
     maxRetries: 3n,
   });
-  return { signature, receipt: receipt.toBase58(), replay: false };
+  return { signature, receipt: receipt.toBase58(), spreadDestination: spreadDestination.toBase58(), replay: false };
 }

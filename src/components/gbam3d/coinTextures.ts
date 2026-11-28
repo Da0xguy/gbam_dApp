@@ -119,9 +119,9 @@ export function createCoinVisualConfigs(maxAnisotropy: number): CoinVisualConfig
   }> = [
     {
       kind: "USDC",
-      faceHex: "#1d63dc",
+      faceHex: "#3f638c",
       rimHex: "#e4e6ea",
-      accentHex: "#3c86ff",
+      accentHex: "#779bc3",
       symbol: "$",
       subLabel: "USDC",
       metalness: 0.45,
@@ -129,9 +129,9 @@ export function createCoinVisualConfigs(maxAnisotropy: number): CoinVisualConfig
     },
     {
       kind: "USDG",
-      faceHex: "#c98916",
+      faceHex: "#9a762f",
       rimHex: "#f7d77a",
-      accentHex: "#ffb829",
+      accentHex: "#c6a45d",
       symbol: "G",
       subLabel: "USDG",
       metalness: 0.62,
@@ -139,9 +139,9 @@ export function createCoinVisualConfigs(maxAnisotropy: number): CoinVisualConfig
     },
     {
       kind: "cNGN",
-      faceHex: "#15846e",
+      faceHex: "#267566",
       rimHex: "#d9ece6",
-      accentHex: "#1fa98d",
+      accentHex: "#63a994",
       symbol: "₦",
       subLabel: "cNGN",
       metalness: 0.48,
@@ -149,9 +149,9 @@ export function createCoinVisualConfigs(maxAnisotropy: number): CoinVisualConfig
     },
     {
       kind: "SOL",
-      faceHex: "#6938ef",
+      faceHex: "#5c4c91",
       rimHex: "#d8cffc",
-      accentHex: "#8052ff",
+      accentHex: "#9382cf",
       symbol: "S",
       subLabel: "SOL",
       metalness: 0.56,

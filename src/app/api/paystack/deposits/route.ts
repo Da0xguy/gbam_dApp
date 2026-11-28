@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getNgnUsdRate, ngnToAsset } from "@/lib/rate";
+import { getNgnUsdRate, quoteOnramp } from "@/lib/rate";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
 import { readStore, writeStore } from "@/lib/store";
 import { getPaystackConfig, paystackRequest } from "@/lib/paystack";
@@ -14,6 +14,9 @@ type ChargeResponse = {
   data: {
     reference: string;
     status: string;
+    amount?: number;
+    requested_amount?: number;
+    fees?: number | null;
     display_text?: string;
     bank?: { name?: string } | string;
     account_number?: string;
@@ -44,9 +47,9 @@ export async function POST(request: Request) {
     if (!rate.isLiveSource || !rate.cryptoUpdatedAt) {
       return NextResponse.json({ error: "Live FX and stablecoin pricing are unavailable. Try again shortly." }, { status: 503 });
     }
-    const amountUsdc = ngnToAsset(amountNgn, rate, asset);
+    const quote = quoteOnramp(amountNgn, rate, asset);
     try {
-      await assertTreasuryCanRelease(asset, amountUsdc);
+      await assertTreasuryCanRelease(asset, quote.treasuryAmountUsdc);
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Treasury is not ready to accept deposits." }, { status: 503 });
     }
@@ -64,6 +67,12 @@ export async function POST(request: Request) {
       }),
     });
     const charge = response.data;
+    const requestedChargeKobo = charge.requested_amount ?? amountNgn * 100;
+    const paystackFeeNgn = typeof charge.fees === "number"
+      ? charge.fees / 100
+      : typeof charge.amount === "number"
+        ? Math.max(0, charge.amount - requestedChargeKobo) / 100
+        : undefined;
     const now = new Date().toISOString();
     const order: OrderRecord = {
       id: `ord_${Date.now().toString(36)}`,
@@ -74,9 +83,10 @@ export async function POST(request: Request) {
       asset,
       tokenProgram: getTokenProgramForAsset(asset),
       amountNgn,
-      amountUsdc,
+      amountUsdc: quote.amountUsdc,
+      spreadUsdc: quote.spreadUsdc,
       midRateNgn: rate.midRateNgn,
-      rateNgnPerUsd: rate.effectiveRateNgn,
+      rateNgnPerUsd: quote.rateNgnPerUsd,
       bufferPct: rate.bufferPct,
       rateSource: `${rate.source} · Locked at deposit creation`,
       feeSponsored: false,
@@ -86,6 +96,8 @@ export async function POST(request: Request) {
       idempotencyKey: `gbam_paystack_${reference}`,
       paystackReference: charge.reference,
       paystackMode: mode,
+      paystackFeeNgn,
+      paystackTotalNgn: typeof charge.amount === "number" ? charge.amount / 100 : requestedChargeKobo / 100,
       note: "Awaiting Paystack transfer. Stablecoins are released after payment confirmation and treasury settlement.",
       createdAt: now,
       updatedAt: now,
@@ -123,10 +135,19 @@ export async function GET(request: Request) {
   let providerStatus: string = order.status;
   if (order.status === "created") {
     try {
-      const verified = await paystackRequest<{ data: { status: string; reference: string; amount: number; currency: string } }>(`/charge/${encodeURIComponent(reference)}`, undefined, order.paystackMode === "live" ? "live" : "test");
-      if (verified.data.reference !== reference || verified.data.currency !== "NGN" || verified.data.amount !== order.amountNgn * 100) {
+      const verified = await paystackRequest<{ data: { status: string; reference: string; amount: number; requested_amount?: number; fees?: number | null; currency: string } }>(`/charge/${encodeURIComponent(reference)}`, undefined, order.paystackMode === "live" ? "live" : "test");
+      const requestedAmount = verified.data.requested_amount ?? verified.data.amount;
+      if (verified.data.reference !== reference || verified.data.currency !== "NGN" || requestedAmount !== order.amountNgn * 100) {
         return NextResponse.json({ error: "Paystack payment details do not match this order." }, { status: 409 });
       }
+      const paystackTotalNgn = verified.data.amount / 100;
+      const paystackFeeNgn = typeof verified.data.fees === "number"
+        ? verified.data.fees / 100
+        : Math.max(0, verified.data.amount - requestedAmount) / 100;
+      const accountingChanged = order.paystackTotalNgn !== paystackTotalNgn || order.paystackFeeNgn !== paystackFeeNgn;
+      order.paystackTotalNgn = paystackTotalNgn;
+      order.paystackFeeNgn = paystackFeeNgn;
+      if (accountingChanged) writeStore(store);
       providerStatus = verified.data.status;
       if (verified.data.status === "success") {
         order.status = "paid";

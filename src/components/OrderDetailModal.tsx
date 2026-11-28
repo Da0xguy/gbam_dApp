@@ -3,6 +3,7 @@ import { apiFetch } from "@/lib/api-fetch";
 
 import { useState } from "react";
 import { Loader2, RotateCcw, X } from "lucide-react";
+import { CopyButton } from "./CopyButton";
 import {
   formatNgn,
   getStatusLabel,
@@ -59,14 +60,14 @@ export function OrderDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="order-detail-title"
     >
-      <div className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] bg-surface p-6 sm:p-8 space-y-6 border border-border">
+      <div className="w-full min-w-0 max-h-[92dvh] overflow-y-auto sm:max-w-md rounded-t-[24px] sm:rounded-[24px] bg-surface p-4 sm:p-8 space-y-6 border border-border">
         <div className="flex items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs text-ash-gray">
               {getStatusLabel(order.status)} · {relativeTime(order.createdAt)}
             </p>
@@ -76,7 +77,7 @@ export function OrderDetailModal({
             >
               {formatNgn(order.amountNgn)}
             </h3>
-            <p className="text-sm text-ash-gray mt-0.5 tabular-nums">
+            <p className="mt-0.5 break-words text-sm text-ash-gray tabular-nums">
               {order.amountUsdc.toFixed(4)} {order.asset} · {order.counterparty}
             </p>
           </div>
@@ -91,61 +92,70 @@ export function OrderDetailModal({
         </div>
 
         <div className="rounded-2xl bg-subtle/70 p-5 space-y-3 text-sm">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-ash-gray">Route</span>
-            <span className="text-xs text-ink text-right">{getDisplayRoute(order)}</span>
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <span className="shrink-0 text-ash-gray">Route</span>
+            <span className="min-w-0 break-words text-right text-xs text-ink">{getDisplayRoute(order)}</span>
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-ash-gray">Network fee</span>
-            <span className="text-xs text-ash-gray font-medium">{order.feeSponsored ? `Sponsored · ${order.relayer}` : `Paid in SOL · ${order.relayer}`}</span>
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <span className="shrink-0 text-ash-gray">Network fee</span>
+            <span className="min-w-0 break-words text-right text-xs font-medium text-ash-gray">{order.feeSponsored ? `Sponsored · ${order.relayer}` : `Paid in SOL · ${order.relayer}`}</span>
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-ash-gray">Locked rate vs mid</span>
-            <span className="text-xs text-ink tabular-nums">
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <span className="shrink-0 text-ash-gray">Locked rate vs mid</span>
+            <span className="min-w-0 break-words text-right text-xs text-ink tabular-nums">
               ₦{order.rateNgnPerUsd.toLocaleString("en-NG")} / ₦
               {order.midRateNgn.toLocaleString("en-NG")}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-ash-gray">Reference</span>
-            <span className="font-mono text-xs text-ink">
-              {shortAddress(order.reference, 6)}
-            </span>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="shrink-0 text-ash-gray">Reference</span>
+            <div className="flex min-w-0 items-center gap-1">
+              <span title={order.reference} className="min-w-0 truncate font-mono text-xs text-ink">{shortAddress(order.reference, 6)}</span>
+              <CopyButton value={order.reference} label="transaction reference" />
+            </div>
           </div>
           {order.solanaSignature && (
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-ash-gray">Solana tx</span>
-              <a
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <span className="shrink-0 text-ash-gray">Solana tx</span>
+              <div className="flex min-w-0 items-center gap-1">
+                <a
                 href={order.solanaNetwork === "mainnet"
                   ? `https://explorer.solana.com/tx/${order.solanaSignature}`
                   : `https://explorer.solana.com/tx/${order.solanaSignature}?cluster=${order.solanaNetwork ?? "devnet"}`}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono text-xs text-electric-iris underline underline-offset-2"
+                title={order.solanaSignature}
+                className="min-w-0 truncate font-mono text-xs text-electric-iris underline underline-offset-2"
               >
                 {shortAddress(order.solanaSignature, 7)}
               </a>
+                <CopyButton value={order.solanaSignature} label="Solana transaction signature" />
+              </div>
             </div>
           )}
           {order.paystackReference && (
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-ash-gray">Paystack ref</span>
-              <span className="font-mono text-xs text-ink">{order.paystackReference}</span>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <span className="shrink-0 text-ash-gray">Paystack ref</span>
+              <div className="flex min-w-0 items-center gap-1">
+                <span title={order.paystackReference} className="min-w-0 truncate font-mono text-xs text-ink">{shortAddress(order.paystackReference, 8)}</span>
+                <CopyButton value={order.paystackReference} label="Paystack reference" />
+              </div>
             </div>
           )}
           {order.refundSignature && (
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-ash-gray">Refund tx</span>
-              <span className="font-mono text-xs text-deep-verdant">
-                {shortAddress(order.refundSignature, 7)}
-              </span>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <span className="shrink-0 text-ash-gray">Refund tx</span>
+              <div className="flex min-w-0 items-center gap-1">
+                <span title={order.refundSignature} className="min-w-0 truncate font-mono text-xs text-deep-verdant">{shortAddress(order.refundSignature, 7)}</span>
+                <CopyButton value={order.refundSignature} label="refund transaction signature" />
+              </div>
             </div>
           )}
         </div>
 
         {order.status === "failed_refund_needed" && (
           <div className="space-y-3">
-            <p className="text-xs text-red-700 dark:text-red-400 leading-relaxed">
+            <p className="break-words text-xs leading-relaxed text-red-700 dark:text-red-400">
               {order.failureReason ??
                 "Paystack fulfillment failed after on-chain confirmation."}
             </p>
