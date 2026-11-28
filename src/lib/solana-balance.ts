@@ -8,6 +8,7 @@ type LiveBalanceResult =
   | { network: SolanaNetwork; status: "unavailable"; error: string };
 
 const BALANCE_CACHE_TTL_MS = 8_000;
+const BALANCE_RPC_OPTIONS = { timeoutMs: 3_500, maxAttempts: 2, retryDelayMaxMs: 600 } as const;
 const liveBalanceCache = new Map<string, { expiresAt: number; value: LiveBalanceResult }>();
 const activeBalanceReads = new Map<string, Promise<LiveBalanceResult>>();
 
@@ -15,7 +16,7 @@ async function getSplBalance(rpcUrl: string, owner: string, mint?: string): Prom
   if (!mint) return 0;
   const result = await solanaRpc<{
     value: Array<{ account: { data: { parsed: { info: { tokenAmount: { uiAmountString?: string } } } } } }>;
-  }>(rpcUrl, "gbam-balance", "getTokenAccountsByOwner", [owner, { mint }, { encoding: "jsonParsed", commitment: "confirmed" }]);
+  }>(rpcUrl, "gbam-balance", "getTokenAccountsByOwner", [owner, { mint }, { encoding: "jsonParsed", commitment: "confirmed" }], BALANCE_RPC_OPTIONS);
   return result.value.reduce((total, account) => {
     const amount = Number(account.account.data.parsed.info.tokenAmount.uiAmountString ?? 0);
     return total + (Number.isFinite(amount) ? amount : 0);
@@ -28,9 +29,11 @@ async function readLiveWalletBalances(address: string): Promise<LiveBalanceResul
     if (!config.usdcMint) {
       throw new Error(`Set SOLANA_USDC_MINT_${config.network} to enable USDC balance lookup on ${config.network}.`);
     }
-    const lamports = await solanaRpc<number>(config.rpcUrl, "gbam-balance", "getBalance", [address, { commitment: "confirmed" }]);
-    const usdc = await getSplBalance(config.rpcUrl, address, config.usdcMint);
-    const usdg = await getSplBalance(config.rpcUrl, address, config.usdgMint);
+    const [lamports, usdc, usdg] = await Promise.all([
+      solanaRpc<number>(config.rpcUrl, "gbam-balance", "getBalance", [address, { commitment: "confirmed" }], BALANCE_RPC_OPTIONS),
+      getSplBalance(config.rpcUrl, address, config.usdcMint),
+      getSplBalance(config.rpcUrl, address, config.usdgMint),
+    ]);
     return {
       network: config.network,
       status: "live" as const,

@@ -17,6 +17,11 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  icons: {
+    icon: "/favicon.png",
+    shortcut: "/favicon.png",
+    apple: "/favicon.png",
+  },
   title: "gbam! — Send naira. Gbam!",
   description:
     "Money wey dey land gbam! Zero fees. Gbam! A Solana-native, non-custodial stablecoin account with balances and spending in naira.",

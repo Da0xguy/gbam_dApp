@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { assetToNgn, getNgnUsdRate } from "@/lib/rate";
 import { getTotalStablecoinBalance, readStore, writeStore } from "@/lib/store";
 import { getAuthenticatedAccount } from "@/lib/privy-server";
@@ -15,18 +15,17 @@ export async function GET(request: NextRequest) {
   const account = await getAuthenticatedAccount(request);
   if (!account) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const handle = account.handle;
-  await syncWalletOnchainActivity(handle);
   const store = readStore();
   const wallet = store.wallets[handle];
   if (!wallet) return NextResponse.json({ error: "Wallet account not found." }, { status: 404 });
-  const rate = await getNgnUsdRate();
+  after(() => syncWalletOnchainActivity(handle));
+  const [rate, live] = await Promise.all([getNgnUsdRate(), withLiveBalances(wallet)]);
 
   const orders = store.orders
     .filter((o) => o.accountHandle === wallet.handle)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const totalStablecoin = getTotalStablecoinBalance(wallet);
-  const live = await withLiveBalances(wallet);
   const liveTotal = live.wallet.balances.USDC + live.wallet.balances.USDG;
 
   return NextResponse.json(

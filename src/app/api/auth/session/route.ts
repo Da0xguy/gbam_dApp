@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getNgnUsdRate } from "@/lib/rate";
 import { resolveSnsOrAddress } from "@/lib/solana";
 import { getPrivyLinkedWallets, getPrivyUser, verifyPrivyToken } from "@/lib/privy-server";
@@ -40,14 +40,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Your gbam! wallet is no longer linked to this Privy account." }, { status: 403 });
     }
 
-    await syncWalletOnchainActivity(wallet.handle);
+    // History is best-effort and can require many slow RPC reads. Start it after
+    // returning the current wallet snapshot so it never blocks sign-in.
+    after(() => syncWalletOnchainActivity(wallet.handle));
+    const [rate, live] = await Promise.all([
+      getNgnUsdRate(),
+      withLiveBalances(wallet),
+    ]);
     const refreshedStore = readStore();
-    const refreshedWallet = refreshedStore.wallets[wallet.handle] ?? wallet;
-    const rate = await getNgnUsdRate();
+    const refreshedWallet = live.wallet ?? refreshedStore.wallets[wallet.handle] ?? wallet;
     const orders = refreshedStore.orders
       .filter((order) => order.accountHandle === refreshedWallet.handle)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    const live = await withLiveBalances(refreshedWallet);
     return NextResponse.json({
       needsOnboarding: false,
       accountType: "returning",

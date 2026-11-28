@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState, type ComponentProps } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 import { useCreateWallet, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
 import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
@@ -84,6 +84,7 @@ function PrivyAppSession() {
   const [snsName, setSnsName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [creatingWallet, setCreatingWallet] = useState(false);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
   const solanaAddress =
     wallets[0]?.address ??
     session?.linkedWallets?.find((wallet) => wallet.wallet_client_type === "privy")?.address ??
@@ -97,23 +98,32 @@ function PrivyAppSession() {
 
   const refreshSession = useCallback(async () => {
     if (!authenticated || !walletsReady) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const token = await getAccessToken();
-      const response = await fetch("/api/auth/session", {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        cache: "no-store",
-      });
-      const data = (await response.json()) as SessionResponse;
-      if (!response.ok) throw new Error(data.error ?? "Could not load your account.");
-      setSession(data);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load your account.");
-    } finally {
-      setLoading(false);
-    }
-  }, [authenticated, getAccessToken, wallets, walletsReady]);
+    if (refreshInFlight.current) return refreshInFlight.current;
+
+    const refresh = (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const token = await getAccessToken();
+        const response = await fetch("/api/auth/session", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: "no-store",
+          signal: AbortSignal.timeout(12_000),
+        });
+        const data = (await response.json()) as SessionResponse;
+        if (!response.ok) throw new Error(data.error ?? "Could not load your account.");
+        setSession(data);
+      } catch (cause) {
+        const timedOut = cause instanceof DOMException && cause.name === "TimeoutError";
+        setError(timedOut ? "Your network is taking longer than expected. Your wallet is safe; retry when the connection improves." : cause instanceof Error ? cause.message : "Could not load your account.");
+      } finally {
+        setLoading(false);
+        refreshInFlight.current = null;
+      }
+    })();
+    refreshInFlight.current = refresh;
+    return refresh;
+  }, [authenticated, getAccessToken, walletsReady]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -246,7 +256,6 @@ function PrivyAppSession() {
         }}
         onSignOut={() => void logout()}
       />
-      {loading && <PageLoadingOverlay />}
     </>
   );
 }

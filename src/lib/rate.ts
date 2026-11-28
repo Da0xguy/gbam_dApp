@@ -2,11 +2,14 @@ import type { RateInfo, StablecoinAsset } from "./types";
 
 const BUFFER_PCT = 0.8;
 const CACHE_TTL_MS = 60 * 1000;
-const REQUEST_TIMEOUT_MS = 3500;
+const STALE_CACHE_TTL_MS = 15 * 60 * 1000;
+const FAILED_REFRESH_TTL_MS = 15 * 1000;
+const REQUEST_TIMEOUT_MS = 2500;
 const FALLBACK_USD_PRICE = 1;
 
-type CachedRate = { value: RateInfo; expiresAt: number };
+type CachedRate = { value: RateInfo; expiresAt: number; cachedAt: number };
 let cachedRate: CachedRate | null = null;
+let activeRateRequest: Promise<RateInfo> | null = null;
 
 async function fetchJson<T>(url: string, headers?: HeadersInit): Promise<T> {
   const controller = new AbortController();
@@ -110,31 +113,52 @@ async function fetchStablecoinPrices(): Promise<{
 export async function getNgnUsdRate(): Promise<RateInfo> {
   const now = Date.now();
   if (cachedRate && now < cachedRate.expiresAt) return cachedRate.value;
+  if (activeRateRequest) return activeRateRequest;
 
-  const [fx, crypto] = await Promise.all([fetchFxRate(), fetchStablecoinPrices()]);
-  const midRateNgn = fx?.rate ? Number(fx.rate.toFixed(4)) : 0;
-  const usdcPriceUsd = crypto?.usdcUsd ?? FALLBACK_USD_PRICE;
-  const usdgPriceUsd = crypto?.usdgUsd ?? FALLBACK_USD_PRICE;
-  const usdcRateNgn = midRateNgn ? Number((midRateNgn * usdcPriceUsd).toFixed(4)) : 0;
-  const usdgRateNgn = midRateNgn ? Number((midRateNgn * usdgPriceUsd).toFixed(4)) : 0;
-  const rateInfo: RateInfo = {
-    source: fx?.source ?? "USD/NGN FX feed unavailable",
-    midRateNgn,
-    bufferPct: BUFFER_PCT,
-    effectiveRateNgn: midRateNgn ? Number((midRateNgn * (1 - BUFFER_PCT / 100)).toFixed(4)) : 0,
-    updatedAt: fx?.updatedAt ?? new Date(now).toISOString(),
-    isLiveSource: Boolean(fx),
-    usdcPriceUsd,
-    usdgPriceUsd,
-    usdcRateNgn,
-    usdgRateNgn,
-    cryptoSource: crypto?.source ?? "Stablecoin USD market feed unavailable; $1 peg reference used",
-    cryptoUpdatedAt: crypto?.updatedAt,
-  };
+  const request = (async () => {
+    const previous = cachedRate;
+    const [fx, crypto] = await Promise.all([fetchFxRate(), fetchStablecoinPrices()]);
+    if (!fx && previous && now - previous.cachedAt < STALE_CACHE_TTL_MS) {
+      const staleRate: RateInfo = {
+        ...previous.value,
+        source: `Cached · ${previous.value.source}`,
+        isLiveSource: false,
+      };
+      cachedRate = { value: staleRate, expiresAt: now + FAILED_REFRESH_TTL_MS, cachedAt: previous.cachedAt };
+      return staleRate;
+    }
 
-  // Cache briefly to avoid hitting market-data APIs on every server render/request.
-  cachedRate = { value: rateInfo, expiresAt: now + CACHE_TTL_MS };
-  return rateInfo;
+    const midRateNgn = fx?.rate ? Number(fx.rate.toFixed(4)) : 0;
+    const usdcPriceUsd = crypto?.usdcUsd ?? FALLBACK_USD_PRICE;
+    const usdgPriceUsd = crypto?.usdgUsd ?? FALLBACK_USD_PRICE;
+    const usdcRateNgn = midRateNgn ? Number((midRateNgn * usdcPriceUsd).toFixed(4)) : 0;
+    const usdgRateNgn = midRateNgn ? Number((midRateNgn * usdgPriceUsd).toFixed(4)) : 0;
+    const rateInfo: RateInfo = {
+      source: fx?.source ?? "USD/NGN FX feed unavailable",
+      midRateNgn,
+      bufferPct: BUFFER_PCT,
+      effectiveRateNgn: midRateNgn ? Number((midRateNgn * (1 - BUFFER_PCT / 100)).toFixed(4)) : 0,
+      updatedAt: fx?.updatedAt ?? new Date(now).toISOString(),
+      isLiveSource: Boolean(fx),
+      usdcPriceUsd,
+      usdgPriceUsd,
+      usdcRateNgn,
+      usdgRateNgn,
+      cryptoSource: crypto?.source ?? "Stablecoin USD market feed unavailable; $1 peg reference used",
+      cryptoUpdatedAt: crypto?.updatedAt,
+    };
+
+    // Keep the last good value briefly when a feed is down, but never treat it as live.
+    cachedRate = { value: rateInfo, expiresAt: now + CACHE_TTL_MS, cachedAt: now };
+    return rateInfo;
+  })();
+
+  activeRateRequest = request;
+  try {
+    return await request;
+  } finally {
+    if (activeRateRequest === request) activeRateRequest = null;
+  }
 }
 
 export function getAssetRateNgn(rate: RateInfo, asset: StablecoinAsset, withBuffer = false): number {
