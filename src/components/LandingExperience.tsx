@@ -79,7 +79,7 @@ const CUES: ReadonlyArray<readonly [number, number, number, number]> = [
   [0.0, 0.0, 0.14, 0.21],
   [0.24, 0.31, 0.45, 0.51],
   [0.54, 0.61, 0.74, 0.8],
-  [0.83, 0.9, 1.15, 1.25],
+  [0.83, 0.9, 0.995, 1.0],
 ];
 
 const DRIFT_PX = 20;

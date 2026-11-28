@@ -1,3 +1,7 @@
+"use client";
+
+import { motion, useReducedMotion } from "motion/react";
+
 const GLYPHS = [
   ["01110", "10001", "10000", "10111", "10001", "10001", "01111"], // g
   ["10000", "10000", "10110", "11001", "10001", "10001", "11110"], // b
@@ -16,9 +20,16 @@ const CELLS = PIXEL_ROWS.flatMap((row) => [...row]);
 
 export function LandingFooter() {
   let sequence = 0;
+  const reduceMotion = useReducedMotion();
 
   return (
-    <footer className="landing-footer relative z-10 px-5 pb-6 pt-10 text-white md:px-10 md:pt-12">
+    <motion.footer
+      className="landing-footer relative z-10 px-5 pb-8 pt-20 text-white md:px-10 md:pb-10 md:pt-24"
+      initial={reduceMotion ? false : { opacity: 0, y: 52, scale: 0.985 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="mx-auto max-w-[1272px]">
         <div
           aria-label="gbam!"
@@ -48,6 +59,7 @@ export function LandingFooter() {
           <p className="text-white/45">Naira-first stablecoin payments</p>
         </div>
       </div>
-    </footer>
+    </motion.footer>
   );
 }
+
