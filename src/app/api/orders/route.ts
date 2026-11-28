@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getNgnUsdRate, ngnToUsdc } from "@/lib/rate";
+import { getNgnUsdRate, ngnToAsset } from "@/lib/rate";
 import {
   generatePaymentReference,
   getTokenProgramForAsset,
@@ -7,6 +7,7 @@ import {
   resolveSnsOrAddress,
 } from "@/lib/solana";
 import { readStore, writeStore } from "@/lib/store";
+import { getAuthenticatedAccount } from "@/lib/privy-server";
 import type { CarrierCode, OrderRecord, StablecoinAsset } from "@/lib/types";
 
 const VALID_CARRIERS: CarrierCode[] = ["MTN", "AIRTEL", "GLO", "9MOBILE"];
@@ -23,7 +24,9 @@ function normalizeNgPhone(raw: string): string | null {
 }
 
 export async function GET(request: NextRequest) {
-  const handle = request.nextUrl.searchParams.get("handle") ?? "tunde@gbam.sol";
+  const account = await getAuthenticatedAccount(request);
+  if (!account) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  const handle = account.handle;
   const store = readStore();
   const orders = store.orders
     .filter((o) => o.accountHandle === handle)
@@ -33,6 +36,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const account = await getAuthenticatedAccount(request);
+    if (!account) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     const body = (await request.json()) as {
       type?: "airtime" | "data" | "electricity" | "send" | "crosschain";
       handle?: string;
@@ -49,7 +54,7 @@ export async function POST(request: NextRequest) {
       note?: string;
     };
 
-    const handle = body.handle ?? "tunde@gbam.sol";
+    const handle = account.handle;
     const store = readStore();
     const wallet = store.wallets[handle];
     if (!wallet) {
@@ -76,7 +81,10 @@ export async function POST(request: NextRequest) {
     }
 
     const rate = await getNgnUsdRate();
-    const amountUsdc = ngnToUsdc(amountNgn, rate.effectiveRateNgn);
+    if (!rate.isLiveSource || !rate.cryptoUpdatedAt || rate.midRateNgn <= 0) {
+      return NextResponse.json({ error: "Live FX and stablecoin market pricing are unavailable. Try again shortly." }, { status: 503 });
+    }
+    const amountUsdc = ngnToAsset(amountNgn, rate, asset, true);
     const now = new Date().toISOString();
 
     if (body.type === "crosschain") {
@@ -125,6 +133,18 @@ export async function POST(request: NextRequest) {
           { status: 404 }
         );
       }
+      if (resolved.source === "directory") {
+        const directoryWallet = store.wallets[resolved.domain];
+        const hasLinkedPrivyAccount = directoryWallet && Object.values(store.authAccounts ?? {}).some(
+          (linkedAccount) => linkedAccount.handle === resolved.domain && directoryWallet.address === resolved.address
+        );
+        if (!hasLinkedPrivyAccount) {
+          return NextResponse.json(
+            { error: "This saved handle is not linked to an active Privy wallet. Use a verified .sol name or wallet address." },
+            { status: 400 }
+          );
+        }
+      }
       if (resolved.domain === wallet.handle || resolved.address === wallet.address) {
         return NextResponse.json(
           { error: "You cannot send a transfer to your own wallet." },
@@ -132,10 +152,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const needsSwapLeg = resolved.preferredAsset !== asset;
-      const routeLabel = needsSwapLeg
-        ? `${asset} → ${resolved.preferredAsset} via Jupiter`
-        : `Direct ${getTokenProgramForAsset(asset)} · SNS`;
+      const routeLabel = "Direct Solana transfer";
 
       const order: OrderRecord = {
         id: `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -143,6 +160,7 @@ export async function POST(request: NextRequest) {
         status: "created",
         accountHandle: wallet.handle,
         counterparty: resolved.domain,
+        counterpartyAddress: resolved.address,
         asset,
         tokenProgram: getTokenProgramForAsset(asset),
         amountNgn,
@@ -151,8 +169,8 @@ export async function POST(request: NextRequest) {
         rateNgnPerUsd: rate.effectiveRateNgn,
         bufferPct: rate.bufferPct,
         rateSource: rate.source,
-        feeSponsored: true,
-        relayer: "Kora Relayer",
+        feeSponsored: false,
+        relayer: "Sender wallet (SOL)",
         routeLabel,
         reference,
         idempotencyKey: `gbam_send_${reference}`,

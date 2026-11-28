@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getNgnUsdRate, ngnToUsdc } from "@/lib/rate";
+import { getNgnUsdRate, ngnToAsset } from "@/lib/rate";
 import {
   buildSolanaPayUrl,
   GBAM_TREASURY_ADDRESS,
@@ -7,9 +7,12 @@ import {
   resolveSnsOrAddress,
 } from "@/lib/solana";
 import type { StablecoinAsset } from "@/lib/types";
+import { getAuthenticatedAccount } from "@/lib/privy-server";
 
 export async function POST(request: NextRequest) {
   try {
+    const account = await getAuthenticatedAccount(request);
+    if (!account) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     const body = (await request.json()) as {
       amountNgn?: number;
       type?: "airtime" | "send" | "crosschain" | "cashout";
@@ -29,7 +32,10 @@ export async function POST(request: NextRequest) {
     const type = body.type ?? "airtime";
     const asset: StablecoinAsset = body.asset === "USDG" ? "USDG" : "USDC";
     const rate = await getNgnUsdRate();
-    const amountUsdc = ngnToUsdc(amountNgn, rate.effectiveRateNgn);
+    if (!rate.isLiveSource || !rate.cryptoUpdatedAt || rate.midRateNgn <= 0) {
+      return NextResponse.json({ error: "Live FX and stablecoin market pricing are unavailable. Try again shortly." }, { status: 503 });
+    }
+    const amountUsdc = ngnToAsset(amountNgn, rate, asset, true);
     const reference = await generatePaymentReference();
 
     let recipientAddress = GBAM_TREASURY_ADDRESS;

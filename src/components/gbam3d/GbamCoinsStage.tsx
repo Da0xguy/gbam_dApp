@@ -650,11 +650,11 @@ export function GbamCoinsStage({
         className="fixed inset-0 z-0 flex items-start justify-center bg-[#f3f1ec] pt-28"
       >
         <div className="flex flex-col items-center gap-4 px-6 text-center">
-          <div className="text-[clamp(48px,11vw,120px)] font-semibold tracking-[-0.04em] text-[#16141c]">
-            GBAM<span className="text-[#8052ff]">!</span>
-            <span className="text-[#ffb829]">!</span>
-            <span className="text-[#15846e]">!</span>
-          </div>
+          <img
+            src="/assets/gbam-wordmark-tight.jpeg"
+            alt="gbam"
+            className="h-auto w-[min(78vw,620px)] object-contain mix-blend-multiply"
+          />
           <div className="flex items-center gap-3 text-xs font-medium text-[#0d0c0b]/70">
             <span>USDC</span>
             <span>·</span>

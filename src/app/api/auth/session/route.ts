@@ -1,0 +1,151 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getNgnUsdRate } from "@/lib/rate";
+import { resolveSnsOrAddress } from "@/lib/solana";
+import { getPrivyLinkedWallets, getPrivyUser, verifyPrivyToken } from "@/lib/privy-server";
+import { readStore, writeStore } from "@/lib/store";
+import { withLiveBalances } from "@/lib/solana-balance";
+import { syncWalletOnchainActivity } from "@/lib/solana-activity";
+import type { WalletProfile } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+function getWalletForIdentity(userId: string) {
+  const store = readStore();
+  const account = store.authAccounts?.[userId];
+  return account ? { store, account, wallet: store.wallets[account.handle] } : { store, account: null, wallet: null };
+}
+
+export async function GET(request: NextRequest) {
+  const userId = await verifyPrivyToken(request);
+  if (!userId) return NextResponse.json({ error: "Sign in with Privy to continue." }, { status: 401 });
+
+  try {
+    const linkedWallets = await getPrivyLinkedWallets(userId);
+    const { store, account, wallet } = getWalletForIdentity(userId);
+    if (!linkedWallets.length) {
+      return NextResponse.json({ needsWallet: true, needsOnboarding: true });
+    }
+    if (!account || !wallet) {
+      const legacyWallet = linkedWallets.find((linked) =>
+        Object.values(store.wallets).some((profile) => profile.address === linked.address)
+      );
+      return NextResponse.json({
+        needsOnboarding: true,
+        linkedWallets,
+        accountType: legacyWallet ? "existing-wallet-needs-link" : "new-user",
+      });
+    }
+    if (!linkedWallets.some((linkedWallet) => linkedWallet.address === wallet.address)) {
+      return NextResponse.json({ error: "Your gbam wallet is no longer linked to this Privy account." }, { status: 403 });
+    }
+
+    await syncWalletOnchainActivity(wallet.handle);
+    const refreshedStore = readStore();
+    const refreshedWallet = refreshedStore.wallets[wallet.handle] ?? wallet;
+    const rate = await getNgnUsdRate();
+    const orders = refreshedStore.orders
+      .filter((order) => order.accountHandle === refreshedWallet.handle)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const live = await withLiveBalances(refreshedWallet);
+    return NextResponse.json({
+      needsOnboarding: false,
+      accountType: "returning",
+      ...live,
+      rate,
+      orders,
+      agentPasses: refreshedStore.agentPasses.filter((pass) => pass.ownerHandle === refreshedWallet.handle),
+      paymentRequests: refreshedStore.paymentRequests.filter((item) => item.ownerHandle === refreshedWallet.handle),
+      snsDomain: account.snsDomain ?? null,
+    });
+  } catch {
+    return NextResponse.json({ error: "Could not load your Privy wallet." }, { status: 503 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const userId = await verifyPrivyToken(request);
+  if (!userId) return NextResponse.json({ error: "Sign in with Privy to continue." }, { status: 401 });
+
+  try {
+    const body = (await request.json()) as { address?: string; snsDomain?: string };
+    const address = body.address?.trim() ?? "";
+    const privyUser = await getPrivyUser(userId);
+    const email = privyUser.linked_accounts.find((linked) => linked.type === "email")?.address ?? "";
+    const linkedWallets = await getPrivyLinkedWallets(userId);
+    if (!linkedWallets.some((wallet) => wallet.address === address)) {
+      return NextResponse.json({ error: "Choose a Solana wallet linked to your Privy account." }, { status: 403 });
+    }
+
+    let snsDomain: string | undefined;
+    if (body.snsDomain?.trim()) {
+      const resolved = await resolveSnsOrAddress(body.snsDomain.trim());
+      if (!resolved || resolved.source === "raw-address" || !resolved.domain.endsWith(".sol") || resolved.address !== address) {
+        return NextResponse.json(
+          { error: "That .sol name does not resolve to your Privy wallet." },
+          { status: 400 }
+        );
+      }
+      snsDomain = resolved.domain;
+    }
+
+    const store = readStore();
+    store.authAccounts ??= {};
+    const existing = store.authAccounts[userId];
+    if (existing) {
+      const existingWallet = store.wallets[existing.handle];
+      if (!existingWallet || existingWallet.address !== address) {
+        return NextResponse.json({ error: "This account is linked to a different wallet." }, { status: 409 });
+      }
+      if (snsDomain) {
+        existing.snsDomain = snsDomain;
+        existingWallet.snsSubdomain = snsDomain;
+      }
+      writeStore(store);
+      return NextResponse.json({ ok: true, wallet: existingWallet });
+    }
+
+    // Reconnect legacy gbam profiles by their Privy-verified wallet address.
+    // This preserves their existing balances and activity instead of creating a duplicate.
+    const legacyWallet = Object.values(store.wallets).find((profile) => profile.address === address);
+    if (legacyWallet) {
+      if (snsDomain) legacyWallet.snsSubdomain = snsDomain;
+      store.authAccounts[userId] = {
+        handle: legacyWallet.handle,
+        ...(snsDomain ? { snsDomain } : {}),
+      };
+      writeStore(store);
+      return NextResponse.json({ ok: true, wallet: legacyWallet, accountType: "existing-wallet" });
+    }
+
+    let handle = snsDomain
+      ? `${snsDomain.replace(/\.sol$/, "")}@gbam.sol`
+      : `user_${address.slice(-8).toLowerCase()}@gbam.sol`;
+    if (store.wallets[handle]) {
+      if (snsDomain) {
+        return NextResponse.json({ error: "That name is already linked to another gbam account." }, { status: 409 });
+      }
+      handle = `user_${address.slice(-8).toLowerCase()}_${Math.random().toString(36).slice(2, 6)}@gbam.sol`;
+    }
+
+    const wallet: WalletProfile = {
+      handle,
+      snsSubdomain: snsDomain ?? "",
+      displayName: email.includes("@") ? email.split("@")[0] : "gbam user",
+      email,
+      address,
+      role: "consumer",
+      signingMode: "embedded-google",
+      balances: { USDC: 0, USDG: 0 },
+      usdgAtaInitialized: false,
+      merchantCommissionUsdc: 0,
+      yieldApyPct: 0,
+      provider: "Privy Embedded Wallet",
+    };
+    store.wallets[handle] = wallet;
+    store.authAccounts[userId] = { handle, ...(snsDomain ? { snsDomain } : {}) };
+    writeStore(store);
+    return NextResponse.json({ ok: true, wallet, accountType: "new-user" }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: "Unable to complete account setup." }, { status: 400 });
+  }
+}

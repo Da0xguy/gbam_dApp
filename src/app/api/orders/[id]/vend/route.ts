@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readStore, writeStore } from "@/lib/store";
+import { getAuthenticatedAccount } from "@/lib/privy-server";
 
 const CARRIER_BILLER_CODE: Record<string, string> = {
   MTN: "mtn-airtime",
@@ -12,6 +13,8 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const account = await getAuthenticatedAccount(request);
+  if (!account) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { id } = await context.params;
   let simulateFailure = false;
 
@@ -26,6 +29,9 @@ export async function POST(
   const order = store.orders.find((o) => o.id === id);
 
   if (!order) {
+    return NextResponse.json({ error: "Order not found." }, { status: 404 });
+  }
+  if (order.accountHandle !== account.handle) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
   }
 
@@ -45,6 +51,12 @@ export async function POST(
     );
   }
 
+  const paystackMode = process.env.PAYSTACK_MODE === "live" ? "live" : "test";
+  const paystackSecret = process.env[`PAYSTACK_SECRET_KEY_${paystackMode}`]?.trim();
+  if (paystackMode === "live" && !paystackSecret) {
+    return NextResponse.json({ error: "PAYSTACK_SECRET_KEY_live is required in live mode." }, { status: 503 });
+  }
+
   order.status = "vending";
   order.updatedAt = new Date().toISOString();
   writeStore(store);
@@ -53,7 +65,7 @@ export async function POST(
 
   if (shouldFail) {
     order.status = "failed_refund_needed";
-    order.paystackMode = "sandbox";
+    order.paystackMode = "test";
     order.failureReason =
       "Paystack Sandbox carrier timeout after USDC confirmation. Ready for instant USDC refund.";
     order.updatedAt = new Date().toISOString();
@@ -67,9 +79,8 @@ export async function POST(
     );
   }
 
-  const paystackSecret = process.env.PAYSTACK_SECRET_KEY?.trim();
-  let paystackMode: "sandbox" | "live" = "sandbox";
-  let paystackReference = `PSK_SBX_${order.reference.slice(0, 7).toUpperCase()}`;
+  let resolvedPaystackMode: "test" | "live" = paystackMode;
+  let paystackReference = `PSK_TEST_${order.reference.slice(0, 7).toUpperCase()}`;
 
   if (paystackSecret) {
     try {
@@ -97,7 +108,7 @@ export async function POST(
           data?: { reference?: string };
         };
         if (data.status && data.data?.reference) {
-          paystackMode = paystackSecret.startsWith("sk_live_") ? "live" : "sandbox";
+          resolvedPaystackMode = paystackMode;
           paystackReference = data.data.reference;
         }
       }
@@ -107,7 +118,7 @@ export async function POST(
   }
 
   order.status = "success";
-  order.paystackMode = paystackMode;
+  order.paystackMode = resolvedPaystackMode;
   order.paystackReference = paystackReference;
   if (order.type === "electricity") {
     order.note = `Token: 4829-1904-8821-${order.reference.slice(0, 4).toUpperCase()}`;

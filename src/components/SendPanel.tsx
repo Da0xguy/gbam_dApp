@@ -1,6 +1,9 @@
 "use client";
+import { apiFetch } from "@/lib/api-fetch";
+import { getAssetRateNgn } from "@/lib/rate";
 
 import { useEffect, useState } from "react";
+import { useSignAndSendTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { ArrowUpRight, CheckCircle2, Globe, Landmark, Loader2, Search, ShieldCheck } from "lucide-react";
 import { formatNgn, formatUsdc, shortAddress } from "@/lib/formatters";
 import type {
@@ -9,11 +12,14 @@ import type {
   SnsResolution,
   StablecoinAsset,
   WalletProfile,
+  SolanaNetwork,
 } from "@/lib/types";
 
 interface SendPanelProps {
   wallet: WalletProfile;
   rate: RateInfo;
+  network: SolanaNetwork;
+  onRefreshWallet: (handle: string) => Promise<WalletProfile | null>;
   initialMode?: "handle" | "bank" | "crosschain";
   initialRecipient?: string;
   onSuccess: (order: OrderRecord, updatedWallet: WalletProfile) => void;
@@ -27,10 +33,14 @@ const TARGET_CHAINS = ["Base", "Arbitrum", "Optimism", "Ethereum"];
 export function SendPanel({
   wallet,
   rate,
+  network,
+  onRefreshWallet,
   initialMode = "handle",
   initialRecipient,
   onSuccess,
 }: SendPanelProps) {
+  const { signAndSendTransaction } = useSignAndSendTransaction();
+  const { wallets: solanaWallets } = useWallets();
   const defaultQuickHandle =
     initialRecipient ||
     (wallet.handle === "amaka@gbam.sol" ? "tunde@gbam.sol" : "amaka@gbam.sol");
@@ -59,6 +69,40 @@ export function SendPanel({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<OrderRecord | null>(null);
+  const [freshWallet, setFreshWallet] = useState<WalletProfile | null>(null);
+  const [refreshingBalance, setRefreshingBalance] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setRefreshingBalance(true);
+    void onRefreshWallet(wallet.handle)
+      .then((updated) => {
+        if (active && updated) setFreshWallet(updated);
+      })
+      .finally(() => {
+        if (active) setRefreshingBalance(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [onRefreshWallet, wallet.handle]);
+
+  function encodeBase58(bytes: Uint8Array) {
+    const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    let value = 0n;
+    for (const byte of bytes) value = (value << 8n) + BigInt(byte);
+    let encoded = "";
+    while (value > 0n) {
+      const remainder = Number(value % 58n);
+      value /= 58n;
+      encoded = alphabet[remainder] + encoded;
+    }
+    for (const byte of bytes) {
+      if (byte !== 0) break;
+      encoded = `1${encoded}`;
+    }
+    return encoded || "1";
+  }
 
   useEffect(() => {
     setSendMode(initialMode);
@@ -78,7 +122,7 @@ export function SendPanel({
 
     let cancelled = false;
     setVerifyingNuban(true);
-    fetch("/api/wallet", {
+    apiFetch("/api/wallet", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -118,7 +162,7 @@ export function SendPanel({
       setResolving(true);
       setResolveError(null);
       try {
-        const res = await fetch(`/api/sns/resolve?name=${encodeURIComponent(query)}`);
+        const res = await apiFetch(`/api/sns/resolve?name=${encodeURIComponent(query)}`);
         const data = await res.json();
         if (!res.ok) {
           setResolved(null);
@@ -139,9 +183,10 @@ export function SendPanel({
   const parsedNgn = Number(amountInput.replace(/,/g, ""));
   const validNgn = Number.isFinite(parsedNgn) && parsedNgn >= 100;
   const quotedToken = validNgn
-    ? Number((parsedNgn / rate.effectiveRateNgn).toFixed(4))
+    ? Number((parsedNgn / getAssetRateNgn(rate, asset, true)).toFixed(4))
     : 0;
-  const availableAssetBalance = wallet.balances[asset] ?? 0;
+  const balanceWallet = freshWallet ?? wallet;
+  const availableAssetBalance = balanceWallet.balances[asset] ?? 0;
   const insufficientBalance = quotedToken > availableAssetBalance;
   const validBank = bankName.trim().length > 1 && /^\d{10}$/.test(accountNumber.replace(/\D/g, ""));
   const validCrossChain = crossChainDest.trim().length >= 10;
@@ -149,6 +194,7 @@ export function SendPanel({
   const canSubmit =
     validNgn &&
     !insufficientBalance &&
+    !refreshingBalance &&
     !submitting &&
     ((sendMode === "handle" && Boolean(resolved)) ||
       (sendMode === "bank" && validBank) ||
@@ -162,7 +208,7 @@ export function SendPanel({
     setSubmitError(null);
     try {
       if (sendMode === "bank") {
-        const res = await fetch("/api/wallet", {
+        const res = await apiFetch("/api/wallet", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -182,40 +228,58 @@ export function SendPanel({
         onSuccess(data.order, data.wallet);
         return;
       }
+      if (sendMode === "crosschain") {
+        throw new Error("Cross-chain transfers are not enabled yet. Choose a Solana recipient instead.");
+      }
 
-      const quoteRes = await fetch("/api/quote", {
+      const quoteRes = await apiFetch("/api/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           amountNgn: parsedNgn,
-          type: sendMode === "crosschain" ? "crosschain" : "send",
+          type: "send",
           asset,
-          recipient: sendMode === "handle" ? resolved?.domain : crossChainDest,
+          recipient: resolved?.domain,
           memo: note || undefined,
         }),
       });
       const quoteData = await quoteRes.json();
       if (!quoteRes.ok) throw new Error(quoteData.error ?? "Could not generate quote.");
 
-      const createRes = await fetch("/api/orders", {
+      const createRes = await apiFetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          type: sendMode === "crosschain" ? "crosschain" : "send",
+          type: "send",
           handle: wallet.handle,
           asset,
           amountNgn: parsedNgn,
           reference: quoteData.reference,
-          recipient: sendMode === "handle" ? resolved?.domain : crossChainDest,
-          targetChain: sendMode === "crosschain" ? targetChain : undefined,
+          recipient: resolved?.domain,
           note,
         }),
       });
       const createData = await createRes.json();
       if (!createRes.ok) throw new Error(createData.error ?? "Could not create transfer.");
 
-      const payRes = await fetch(`/api/orders/${createData.order.id}/pay`, {
+      const connectedWallet = solanaWallets.find((candidate) => candidate.address === wallet.address);
+      if (!connectedWallet) throw new Error("Your signed-in Privy Solana wallet is not available. Please sign in again.");
+
+      const prepareRes = await apiFetch(`/api/orders/${createData.order.id}/prepare`, { method: "POST" });
+      const prepareData = await prepareRes.json();
+      if (!prepareRes.ok) throw new Error(prepareData.error ?? "Could not prepare the Solana transfer.");
+
+      const transactionBytes = Uint8Array.from(atob(prepareData.transaction as string), (character) => character.charCodeAt(0));
+      const { signature } = await signAndSendTransaction({
+        transaction: transactionBytes,
+        wallet: connectedWallet,
+        chain: `solana:${network}` as "solana:mainnet" | "solana:devnet" | "solana:testnet",
+      });
+
+      const payRes = await apiFetch(`/api/orders/${createData.order.id}/pay`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signature: encodeBase58(signature) }),
       });
       const payData = await payRes.json();
       if (!payRes.ok) throw new Error(payData.error ?? "Solana transfer failed.");
@@ -251,7 +315,7 @@ export function SendPanel({
         <div className="border-t border-border pt-4 space-y-2.5 text-sm">
           <div className="flex items-center justify-between gap-4">
             <span className="text-ash-gray">Network fee</span>
-            <span className="text-deep-verdant font-medium">₦0 · {completedOrder.relayer}</span>
+            <span className="text-ash-gray font-medium">{completedOrder.feeSponsored ? "Sponsored" : "Paid in SOL by sender"}</span>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-ash-gray">Locked rate vs mid-market</span>
@@ -309,7 +373,7 @@ export function SendPanel({
         ))}
       </div>
 
-      {/* Asset selector: USDC (SPL) vs USDG (Token-2022) */}
+      {/* Stablecoin selector */}
       <div className="space-y-2">
         <span className="block text-xs text-ash-gray">Pay from stablecoin balance</span>
         <div className="grid grid-cols-2 gap-2.5">
@@ -326,12 +390,9 @@ export function SendPanel({
             >
               <div>
                 <p className="text-sm font-medium text-ink">{coin}</p>
-                <p className="text-[11px] text-ash-gray">
-                  {coin === "USDC" ? "SPL Token" : "Token-2022"}
-                </p>
               </div>
               <span className="text-xs font-mono tabular-nums text-ink">
-                {(wallet.balances[coin] ?? 0).toFixed(2)}
+                {(balanceWallet.balances[coin] ?? 0).toFixed(2)}
               </span>
             </button>
           ))}
@@ -525,7 +586,7 @@ export function SendPanel({
           <div className="flex items-center justify-between">
             <span className="text-ash-gray">Locked rate vs mid-market</span>
             <span className="text-ink">
-              ₦{rate.effectiveRateNgn.toLocaleString("en-NG")}/$ (Mid: ₦
+              1 {asset} ≈ ₦{getAssetRateNgn(rate, asset, true).toLocaleString("en-NG")} (USD/NGN mid: ₦
               {rate.midRateNgn.toLocaleString("en-NG")} · {rate.bufferPct}% spread)
             </span>
           </div>
@@ -534,7 +595,9 @@ export function SendPanel({
               <ShieldCheck className="h-3.5 w-3.5 text-deep-verdant" />
               Network fee
             </span>
-            <span className="text-deep-verdant font-medium">₦0 · Sponsored by Kora</span>
+            <span className="text-ash-gray font-medium">
+              {refreshingBalance ? "Checking live balance…" : "Paid in SOL by your wallet"}
+            </span>
           </div>
         </div>
       </div>

@@ -1,4 +1,6 @@
 "use client";
+import { apiFetch } from "@/lib/api-fetch";
+import { assetToNgn, getAssetRateNgn } from "@/lib/rate";
 
 import { useState } from "react";
 import { ArrowLeftRight, Bot, CheckCircle2, Loader2, Play, Plus, Send, Shield } from "lucide-react";
@@ -49,15 +51,18 @@ export function EarnView({
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
+  const totalNgn =
+    assetToNgn(wallet.balances.USDC ?? 0, rate, "USDC") +
+    assetToNgn(wallet.balances.USDG ?? 0, rate, "USDG");
   const totalUsd = (wallet.balances.USDC ?? 0) + (wallet.balances.USDG ?? 0);
-  const annualYieldNgn = totalUsd * (wallet.yieldApyPct / 100) * rate.midRateNgn;
+  const annualYieldNgn = totalNgn * (wallet.yieldApyPct / 100);
 
   async function handleSwap(e: React.FormEvent) {
     e.preventDefault();
     setSwapping(true);
     setFeedbackError(null);
     try {
-      const res = await fetch("/api/wallet", {
+      const res = await apiFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -86,7 +91,7 @@ export function EarnView({
     setCreatingPass(true);
     setFeedbackError(null);
     try {
-      const res = await fetch("/api/agents", {
+      const res = await apiFetch("/api/agents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -112,7 +117,7 @@ export function EarnView({
 
   async function handleToggleAgent(id: string) {
     setFeedbackError(null);
-    const res = await fetch("/api/agents", {
+    const res = await apiFetch("/api/agents", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "revoke", id }),
@@ -127,7 +132,7 @@ export function EarnView({
     setTestingPassId(pass.id);
     setFeedbackError(null);
     try {
-      const res = await fetch("/api/wallet", {
+      const res = await apiFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -154,7 +159,7 @@ export function EarnView({
     setCreatingReq(true);
     setFeedbackError(null);
     try {
-      const res = await fetch("/api/requests", {
+      const res = await apiFetch("/api/requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -182,7 +187,7 @@ export function EarnView({
     setSettlingId(requestId);
     setFeedbackError(null);
     try {
-      const res = await fetch("/api/wallet", {
+      const res = await apiFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -245,16 +250,12 @@ export function EarnView({
 
           <div className="rounded-2xl bg-subtle/70 p-4 text-xs text-ash-gray space-y-1">
             <div className="flex justify-between">
-              <span>USDC (SPL Token)</span>
+              <span>USDC</span>
               <span className="font-mono text-ink">{(wallet.balances.USDC ?? 0).toFixed(2)}</span>
             </div>
             <div className="flex justify-between">
-              <span>USDG (Token-2022)</span>
+              <span>USDG</span>
               <span className="font-mono text-ink">{(wallet.balances.USDG ?? 0).toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>cNGN (Solana)</span>
-              <span className="text-saffron-text">Pending native mint verification</span>
             </div>
           </div>
         </section>
@@ -296,7 +297,7 @@ export function EarnView({
             className="w-full min-h-[46px] rounded-full bg-ink text-canvas text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
           >
             {swapping && <Loader2 className="h-4 w-4 animate-spin" />}
-            Convert {swapFrom} to {swapFrom === "USDC" ? "USDG (Token-2022)" : "USDC (SPL)"}
+            Convert {swapFrom} to {swapFrom === "USDC" ? "USDG" : "USDC"}
           </button>
         </form>
       </div>
@@ -319,7 +320,7 @@ export function EarnView({
 
           <div className="divide-y divide-border border-t border-b border-border">
             {agentPasses.map((pass) => {
-              const spentNgn = Math.round(pass.spentTodayUsdc * rate.midRateNgn);
+              const spentNgn = Math.round(pass.spentTodayUsdc * getAssetRateNgn(rate, pass.asset));
               const pct = Math.min(100, Math.round((spentNgn / pass.dailyLimitNgn) * 100));
               return (
                 <div key={pass.id} className="py-3.5 space-y-2">

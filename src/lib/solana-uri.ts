@@ -1,11 +1,15 @@
 import type { StablecoinAsset } from "./types";
+import { getSolanaNetworkConfig } from "./solana-network";
 
 export const SOLANA_USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-export const SOLANA_USDG_MINT = "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnR5d4x9z2k";
+export const SOLANA_USDG_MINT = "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH";
 export const GBAM_TREASURY_ADDRESS = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 
 export function getMintForAsset(asset: StablecoinAsset): string {
-  return asset === "USDG" ? SOLANA_USDG_MINT : SOLANA_USDC_MINT;
+  const config = getSolanaNetworkConfig();
+  const mint = asset === "USDG" ? config.usdgMint : config.usdcMint;
+  if (!mint) throw new Error(`Set SOLANA_${asset}_MINT_${config.network} before creating ${asset} payment links.`);
+  return mint;
 }
 
 export function getTokenProgramForAsset(asset: StablecoinAsset): "SPL Token" | "Token-2022" {

@@ -1,6 +1,8 @@
 "use client";
+import { apiFetch } from "@/lib/api-fetch";
+import { getAssetRateNgn } from "@/lib/rate";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
   Box,
@@ -15,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { formatNgn, shortAddress } from "@/lib/formatters";
+import { PAYSTACK_MAX_DEPOSIT_NGN, PAYSTACK_MIN_DEPOSIT_NGN } from "@/lib/paystack-limits";
 import type { OrderRecord, RateInfo, StablecoinAsset, WalletProfile } from "@/lib/types";
 
 interface RampsViewProps {
@@ -32,6 +35,8 @@ type RampActionKind =
   | "ngn-cashout"
   | "nqr-pay"
   | "crosschain-cashout";
+
+type PaystackPayment = { reference: string; status: string; mode: "test" | "live"; displayText?: string; bank?: string; accountNumber?: string; accountName?: string; expiresAt?: string };
 
 function NigeriaEmblem() {
   return (
@@ -63,6 +68,8 @@ export function RampsView({
   const [nqrCode, setNqrCode] = useState("NQR-LAGOS-SUPERMART-042");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paystackPayment, setPaystackPayment] = useState<PaystackPayment | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
 
   async function copyAddr() {
     try {
@@ -76,12 +83,32 @@ export function RampsView({
 
   function openSheet(kind: RampActionKind) {
     setError(null);
+    setPaystackPayment(null);
+    setPaymentStatus(null);
     setAmountInput("25000");
     setActiveSheet(kind);
   }
 
+  useEffect(() => {
+    if (!paystackPayment || paymentStatus === "success" || paymentStatus === "failed") return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const response = await apiFetch(`/api/paystack/deposits?reference=${encodeURIComponent(paystackPayment.reference)}`);
+        const data = await response.json();
+        if (active && response.ok) {
+          setPaymentStatus(data.status);
+          if (data.status === "success" && data.order && data.wallet) onComplete(data.order, data.wallet);
+        }
+      } catch { /* Manual refresh remains available. */ }
+    };
+    const interval = window.setInterval(poll, 10_000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [paystackPayment, paymentStatus, onComplete]);
+
   const parsedNgn = Number(amountInput);
-  const validNgn = Number.isFinite(parsedNgn) && parsedNgn >= 100;
+  const isPaystackDeposit = activeSheet === "ngn-deposit";
+  const validNgn = Number.isFinite(parsedNgn) && parsedNgn >= (isPaystackDeposit ? PAYSTACK_MIN_DEPOSIT_NGN : 100) && (!isPaystackDeposit || parsedNgn <= PAYSTACK_MAX_DEPOSIT_NGN);
   const isCashout =
     activeSheet === "ngn-cashout" ||
     activeSheet === "nqr-pay" ||
@@ -89,7 +116,7 @@ export function RampsView({
 
   const quotedAmount = validNgn
     ? Number(
-        (parsedNgn / (isCashout ? rate.effectiveRateNgn : rate.midRateNgn)).toFixed(4)
+        (parsedNgn / getAssetRateNgn(rate, asset, isCashout)).toFixed(4)
       )
     : 0;
 
@@ -100,6 +127,18 @@ export function RampsView({
     setError(null);
 
     try {
+      if (activeSheet === "ngn-deposit") {
+        const res = await apiFetch("/api/paystack/deposits", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amountNgn: parsedNgn, asset }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Unable to create Paystack transfer.");
+        setPaystackPayment({ ...data.payment, mode: data.mode });
+        setPaymentStatus(data.payment.status);
+        return;
+      }
       let routeLabel = "Nigerian Bank Transfer (Demo)";
       if (activeSheet === "crosschain-deposit") {
         routeLabel =
@@ -117,7 +156,7 @@ export function RampsView({
             : `NEAR Intents to ${sourceChain}`;
       }
 
-      const res = await fetch("/api/wallet", {
+      const res = await apiFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -245,7 +284,7 @@ export function RampsView({
             <div>
               <p className="text-base font-medium text-ink">Solana wallet or exchange</p>
               <p className="text-xs text-ash-gray mt-1">
-                Send USDC (SPL) or USDG (Token-2022) to your address
+                Send USDC or USDG to your address
               </p>
             </div>
 
@@ -368,7 +407,13 @@ export function RampsView({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs text-saffron-text font-medium">
-                  {isCashout ? "Locked FX · ₦0 network fee (Kora)" : "Sandbox demo · Instant settlement"}
+                  {activeSheet === "ngn-deposit"
+                    ? paystackPayment
+                      ? `Paystack ${paystackPayment.mode} · temporary transfer account`
+                      : "Paystack bank transfer · temporary account"
+                    : isCashout
+                      ? "Locked FX · ₦0 network fee (Kora)"
+                      : "Demo flow · settlement not connected"}
                 </p>
                 <h3 className="text-xl font-normal tracking-[-0.02em] text-ink mt-1">
                   {activeSheet === "ngn-deposit" && "Naira bank transfer"}
@@ -409,27 +454,14 @@ export function RampsView({
               ))}
             </div>
 
-            {activeSheet === "ngn-deposit" && (
+            {activeSheet === "ngn-deposit" && paystackPayment && (
               <div className="rounded-2xl bg-subtle/70 p-4 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-ash-gray">Virtual NGN Account (Sandbox)</span>
-                  <span className="text-deep-verdant font-medium">Providus Bank</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="font-mono text-sm font-medium text-ink">9940182741</p>
-                    <p className="text-[11px] text-ash-gray">gbam / {wallet.snsSubdomain}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText("9940182741").catch(() => {});
-                    }}
-                    className="min-h-[32px] px-3 rounded-full bg-surface border border-border text-xs font-medium text-ink cursor-pointer"
-                  >
-                    Copy NUBAN
-                  </button>
-                </div>
+                <div className="flex items-center justify-between"><span className="text-ash-gray">Paystack temporary transfer account</span><span className="text-deep-verdant font-medium">{paystackPayment.bank ?? "Bank transfer"}</span></div>
+                {paystackPayment.accountNumber && <div className="flex items-center justify-between gap-2"><div><p className="font-mono text-sm font-medium text-ink">{paystackPayment.accountNumber}</p><p className="text-[11px] text-ash-gray">{paystackPayment.accountName}</p></div><button type="button" onClick={() => navigator.clipboard?.writeText(paystackPayment.accountNumber!).catch(() => {})} className="min-h-[32px] px-3 rounded-full bg-surface border border-border text-xs font-medium text-ink">Copy account</button></div>}
+                {paystackPayment.displayText && <p className="text-ash-gray">{paystackPayment.displayText}</p>}
+                <p className="text-ash-gray">Reference: <span className="font-mono">{paystackPayment.reference}</span></p>
+                {paystackPayment.expiresAt && <p className="text-ash-gray">Expires {new Date(paystackPayment.expiresAt).toLocaleString()}</p>}
+                <div className="flex items-center justify-between gap-2 pt-1"><p aria-live="polite" className="text-ink">{paymentStatus === "success" ? `Payment received · ${asset} delivered on Solana` : paymentStatus === "treasury_pending" ? "Payment received · treasury delivery is retrying" : paymentStatus === "failed" ? "Paystack transfer failed" : `Payment status: ${paymentStatus ?? "pending"}`}</p>{paymentStatus !== "success" && <button type="button" onClick={async () => { try { const r = await apiFetch(`/api/paystack/deposits?reference=${encodeURIComponent(paystackPayment.reference)}`); const d = await r.json(); if (!r.ok) throw new Error(d.error); setPaymentStatus(d.status); if (d.status === "success" && d.order && d.wallet) onComplete(d.order, d.wallet); } catch (e) { setError(e instanceof Error ? e.message : "Status refresh failed."); } }} className="min-h-[32px] px-3 rounded-full bg-surface border border-border text-xs">Refresh</button>}</div>
               </div>
             )}
 
@@ -520,13 +552,19 @@ export function RampsView({
                 </span>
                 <input
                   type="number"
-                  min={100}
+                  min={isPaystackDeposit ? PAYSTACK_MIN_DEPOSIT_NGN : 100}
+                  max={isPaystackDeposit ? PAYSTACK_MAX_DEPOSIT_NGN : undefined}
                   step="500"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                   className="w-full min-h-[48px] rounded-2xl bg-canvas border border-border pl-9 pr-4 text-lg tabular-nums text-ink focus:outline-none focus:border-electric-iris"
                 />
               </div>
+              {isPaystackDeposit && (
+                <p className="mt-1.5 text-[11px] text-ash-gray">
+                  Paystack transfer range: {formatNgn(PAYSTACK_MIN_DEPOSIT_NGN)}–{formatNgn(PAYSTACK_MAX_DEPOSIT_NGN)} per payment.
+                </p>
+              )}
             </div>
 
             <div className="rounded-2xl bg-subtle/70 p-4 space-y-1 text-xs tabular-nums">
@@ -539,7 +577,7 @@ export function RampsView({
               <div className="flex items-center justify-between">
                 <span className="text-ash-gray">Rate vs mid-market</span>
                 <span className="text-ink">
-                  ₦{(isCashout ? rate.effectiveRateNgn : rate.midRateNgn).toLocaleString("en-NG")}/$ (Mid: ₦
+                  1 {asset} ≈ ₦{getAssetRateNgn(rate, asset, isCashout).toLocaleString("en-NG")} (USD/NGN mid: ₦
                   {rate.midRateNgn.toLocaleString("en-NG")})
                 </span>
               </div>
@@ -547,14 +585,14 @@ export function RampsView({
 
             {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
 
-            <button
+            {!paystackPayment && <button
               type="submit"
               disabled={!validNgn || submitting}
               className="w-full min-h-[48px] rounded-full bg-ink text-canvas disabled:opacity-45 text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {isCashout ? `Confirm ${validNgn ? formatNgn(parsedNgn) : ""}` : `Deposit ${validNgn ? formatNgn(parsedNgn) : ""}`}
-            </button>
+            </button>}
           </form>
         </div>
       )}

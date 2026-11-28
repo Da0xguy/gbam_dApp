@@ -218,6 +218,8 @@ export function readStore(): StoreSnapshot {
     ) {
       throw new Error("Invalid store shape");
     }
+    parsed.authAccounts ??= {};
+    parsed.onchainCursors ??= {};
     return parsed;
   } catch {
     const initial = createInitialSnapshot();

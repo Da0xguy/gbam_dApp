@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/api-fetch";
 
 import { useState } from "react";
 import { Loader2, RotateCcw, X } from "lucide-react";
@@ -16,6 +17,23 @@ interface OrderDetailModalProps {
   onRefunded: (order: OrderRecord, wallet: WalletProfile) => void;
 }
 
+function getDisplayRoute(order: OrderRecord): string {
+  const route = order.routeLabel ?? "Solana";
+  if (order.idempotencyKey.startsWith("onchain:")) return "Solana transfer";
+  if (/jupiter/i.test(route)) return "Stablecoin swap via Jupiter";
+  if (/lazy.*ata|direct.*(?:spl|token-2022)/i.test(route)) {
+    return order.type === "receive" || order.type === "onramp"
+      ? "Wallet deposit"
+      : "Solana transfer";
+  }
+  return route
+    .replace(/\s*\([^)]*(?:Token-2022|SPL)[^)]*\)/gi, "")
+    .replace(/\bToken-2022\b|\bSPL Token\b|\bSPL\b/gi, "")
+    .replace(/\s*·\s*SNS\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim() || "Solana transfer";
+}
+
 export function OrderDetailModal({
   order,
   onClose,
@@ -26,7 +44,7 @@ export function OrderDetailModal({
   async function handleRefund() {
     setRefunding(true);
     try {
-      const res = await fetch(`/api/orders/${order.id}/refund`, {
+      const res = await apiFetch(`/api/orders/${order.id}/refund`, {
         method: "POST",
       });
       const data = await res.json();
@@ -59,7 +77,7 @@ export function OrderDetailModal({
               {formatNgn(order.amountNgn)}
             </h3>
             <p className="text-sm text-ash-gray mt-0.5 tabular-nums">
-              {order.amountUsdc.toFixed(4)} {order.asset} ({order.tokenProgram}) · {order.counterparty}
+              {order.amountUsdc.toFixed(4)} {order.asset} · {order.counterparty}
             </p>
           </div>
           <button
@@ -75,13 +93,11 @@ export function OrderDetailModal({
         <div className="rounded-2xl bg-subtle/70 p-5 space-y-3 text-sm">
           <div className="flex items-center justify-between gap-4">
             <span className="text-ash-gray">Route</span>
-            <span className="text-xs text-ink text-right">{order.routeLabel ?? "Solana"}</span>
+            <span className="text-xs text-ink text-right">{getDisplayRoute(order)}</span>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-ash-gray">Network fee</span>
-            <span className="text-xs text-deep-verdant font-medium">
-              ₦0 · {order.relayer}
-            </span>
+            <span className="text-xs text-ash-gray font-medium">{order.feeSponsored ? `Sponsored · ${order.relayer}` : `Paid in SOL · ${order.relayer}`}</span>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-ash-gray">Locked rate vs mid</span>
@@ -99,9 +115,16 @@ export function OrderDetailModal({
           {order.solanaSignature && (
             <div className="flex items-center justify-between gap-4">
               <span className="text-ash-gray">Solana tx</span>
-              <span className="font-mono text-xs text-ink">
+              <a
+                href={order.solanaNetwork === "mainnet"
+                  ? `https://explorer.solana.com/tx/${order.solanaSignature}`
+                  : `https://explorer.solana.com/tx/${order.solanaSignature}?cluster=${order.solanaNetwork ?? "devnet"}`}
+                target="_blank"
+                rel="noreferrer"
+                className="font-mono text-xs text-electric-iris underline underline-offset-2"
+              >
                 {shortAddress(order.solanaSignature, 7)}
-              </span>
+              </a>
             </div>
           )}
           {order.paystackReference && (

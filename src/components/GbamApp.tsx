@@ -1,4 +1,6 @@
 "use client";
+import { apiFetch } from "@/lib/api-fetch";
+import { assetToNgn } from "@/lib/rate";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -63,14 +65,16 @@ export interface InitialGbamData {
   orders: OrderRecord[];
   agentPasses: AgentPass[];
   paymentRequests: PaymentRequest[];
+  network?: "mainnet" | "devnet" | "testnet";
+  balanceStatus?: "live" | "stale" | "unavailable";
+  balanceError?: string;
+  solBalance?: number;
 }
 
-export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
+export function GbamApp({ initialData, onSignOut }: { initialData: InitialGbamData; onSignOut: () => void }) {
   const [signedIn, setSignedIn] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
-  const [activeHandle, setActiveHandle] = useState<"tunde@gbam.sol" | "ada@gbam.sol">(
-    initialData.wallet.handle === "ada@gbam.sol" ? "ada@gbam.sol" : "tunde@gbam.sol"
-  );
+  const [activeHandle, setActiveHandle] = useState<string>(initialData.wallet.handle);
   const [activeTab, setActiveTab] = useState<ActiveTab>("home");
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const [hideBalance, setHideBalance] = useState(false);
@@ -85,6 +89,9 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>(
     initialData.paymentRequests
   );
+  const [solanaNetwork, setSolanaNetwork] = useState(initialData.network ?? "devnet");
+  const [balanceStatus, setBalanceStatus] = useState<"live" | "stale" | "unavailable">(initialData.balanceStatus ?? "unavailable");
+  const [balanceError, setBalanceError] = useState(initialData.balanceError ?? "Balance has not synced with Solana yet.");
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -136,24 +143,29 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
     }
   }, []);
 
-  const loadWalletState = useCallback(async (handle: string) => {
+  const loadWalletState = useCallback(async (handle: string): Promise<WalletProfile | null> => {
     setLoadError(null);
     try {
-      const res = await fetch(`/api/wallet?handle=${encodeURIComponent(handle)}`, {
+      const res = await apiFetch(`/api/wallet?handle=${encodeURIComponent(handle)}`, {
         cache: "no-store",
       });
       if (!res.ok) {
         setLoadError("Could not refresh wallet state.");
-        return;
+        return null;
       }
       const data = await res.json();
       setWallet(data.wallet);
+      setSolanaNetwork(data.network ?? "devnet");
+      setBalanceStatus(data.balanceStatus ?? "unavailable");
+      setBalanceError(data.balanceError ?? "");
       setRate(data.rate);
       setOrders(data.orders);
       setAgentPasses(data.agentPasses ?? []);
       setPaymentRequests(data.paymentRequests ?? []);
+      return data.wallet as WalletProfile;
     } catch {
       setLoadError("Network error while syncing wallet.");
+      return null;
     }
   }, []);
 
@@ -165,6 +177,13 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
     loadWalletState(activeHandle);
   }, [activeHandle, loadWalletState]);
 
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      void loadWalletState(activeHandle);
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [activeHandle, loadWalletState]);
+
   function notify(message: string) {
     setToastMsg(message);
     setTimeout(() => setToastMsg(null), 2600);
@@ -174,7 +193,7 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
     setRefreshing(true);
     await loadWalletState(activeHandle);
     setRefreshing(false);
-    notify("Balances & live FX rate synced");
+    notify("On-chain balances & activity synced");
   }
 
   function handleOrderMutation(order: OrderRecord | null, updatedWallet?: WalletProfile) {
@@ -214,7 +233,7 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
     setSignedIn(true);
     setActiveTab("home");
     if (signingMode) {
-      await fetch("/api/wallet", {
+      await apiFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -232,7 +251,12 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
   const usdgBal = wallet.balances.USDG ?? 0;
   const displayedStablecoin =
     coinFilter === "USDC" ? usdcBal : coinFilter === "USDG" ? usdgBal : usdcBal + usdgBal;
-  const displayedNaira = displayedStablecoin * rate.midRateNgn;
+  const displayedNaira =
+    coinFilter === "USDC"
+      ? assetToNgn(usdcBal, rate, "USDC")
+      : coinFilter === "USDG"
+        ? assetToNgn(usdgBal, rate, "USDG")
+        : assetToNgn(usdcBal, rate, "USDC") + assetToNgn(usdgBal, rate, "USDG");
 
   const filteredOrders = orders.filter((order) => {
     const isBill =
@@ -254,8 +278,7 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
       <div className="min-h-screen bg-canvas text-ink">
         <header className="max-w-[1280px] mx-auto px-6 h-[72px] flex items-center justify-between">
           <div className="inline-flex items-center gap-2.5 text-lg font-medium tracking-[-0.03em] text-ink">
-            <GbamLogo size={24} />
-            <span>gbam</span>
+            <GbamLogo size={32} />
           </div>
           <div className="flex items-center gap-3">
             <button
@@ -288,8 +311,8 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
               Money wey dey land gbam. <span className="text-electric-iris">Zero fees. Gbam.</span>
             </p>
             <p className="text-base font-light text-ash-gray max-w-xl leading-relaxed">
-              Hold <span className="text-ink font-normal">USDC</span> (SPL) and{" "}
-              <span className="text-ink font-normal">USDG</span> (Token-2022) on Solana, see
+              Hold <span className="text-ink font-normal">USDC</span> and{" "}
+              <span className="text-ink font-normal">USDG</span> on Solana, see
               balances and spend in ₦ via <span className="text-ink font-normal">@gbam.sol</span>{" "}
               handles, NGN bank transfers, NQR, CCTP/NEAR Intents, and Paystack bills — with ₦0
               network fees sponsored by Kora.
@@ -340,15 +363,14 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
               <div>
                 <p className="text-sm text-ash-gray">Naira-first balance</p>
                 <p className="text-[42px] font-normal tracking-[-0.04em] tabular-nums text-ink mt-1">
-                  {formatNgn((wallet.balances.USDC + wallet.balances.USDG) * rate.midRateNgn)}
+                  {formatNgn(assetToNgn(wallet.balances.USDC, rate, "USDC") + assetToNgn(wallet.balances.USDG, rate, "USDG"))}
                 </p>
                 <p className="text-xs text-ash-gray mt-1 tabular-nums">
-                  {wallet.balances.USDC.toFixed(2)} USDC (SPL) + {wallet.balances.USDG.toFixed(2)}{" "}
-                  USDG (Token-2022)
+                  {wallet.balances.USDC.toFixed(2)} USDC + {wallet.balances.USDG.toFixed(2)} USDG
                 </p>
               </div>
               <div className="border-t border-border pt-4 flex items-center justify-between text-xs text-ash-gray tabular-nums">
-                <span>{rate.source}</span>
+                <span>{rate.source} · {rate.cryptoSource ?? "Stablecoin price unavailable"}</span>
                 <span>₦{rate.midRateNgn.toLocaleString("en-NG")}/$</span>
               </div>
             </div>
@@ -369,8 +391,7 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
             onClick={() => setActiveTab("home")}
             className="inline-flex items-center gap-2 text-lg font-medium tracking-[-0.03em] text-ink whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <GbamLogo size={22} />
-            <span>gbam</span>
+            <GbamLogo size={34} />
           </button>
 
           {/* Center: Floating White Pill Nav */}
@@ -518,23 +539,6 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setActiveHandle((h) =>
-                          h === "tunde@gbam.sol" ? "ada@gbam.sol" : "tunde@gbam.sol"
-                        );
-                        setAccountMenuOpen(false);
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl hover:bg-subtle flex items-center gap-3 text-ink cursor-pointer text-left"
-                    >
-                      <Store className="h-4 w-4 text-ash-gray" />
-                      <span>
-                        {activeHandle === "tunde@gbam.sol"
-                          ? "Switch to Merchant (ada@gbam.sol)"
-                          : "Switch to Consumer (tunde@gbam.sol)"}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => setDarkMode((d) => !d)}
                       className="w-full px-3 py-2.5 rounded-xl hover:bg-subtle flex items-center gap-3 text-ink cursor-pointer text-left"
                     >
@@ -551,7 +555,7 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
                     <button
                       type="button"
                       onClick={() => {
-                        setSignedIn(false);
+                        onSignOut();
                         setAccountMenuOpen(false);
                       }}
                       className="w-full px-3 py-2.5 rounded-xl hover:bg-subtle flex items-center gap-3 text-ink cursor-pointer text-left text-sm"
@@ -602,6 +606,9 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
 
                 <div className="inline-flex items-center gap-2 text-sm text-ash-gray pt-1">
                   <span>{wallet.role === "merchant" ? "Merchant balance" : "Balance"}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] uppercase tracking-wide ${balanceStatus === "live" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>
+                    {solanaNetwork} · {balanceStatus === "live" ? "live" : balanceStatus === "stale" ? "last synced" : "sync unavailable"}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setHideBalance((v) => !v)}
@@ -615,7 +622,8 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
                 <h1 className="text-[clamp(3rem,7vw,4.25rem)] font-normal tracking-[-0.04em] leading-none text-ink tabular-nums">
                   {hideBalance ? "₦••••••" : formatNgn(displayedNaira)}
                 </h1>
-
+                {balanceStatus === "stale" && <p className="mx-auto max-w-md text-xs text-amber-800">Showing the last confirmed balance ({relativeTime(wallet.lastOnchainBalances?.observedAt ?? "")}). Could not refresh {solanaNetwork}: {balanceError}</p>}
+                {balanceStatus === "unavailable" && <p className="mx-auto max-w-md text-xs text-amber-800">Could not read this wallet from {solanaNetwork}. Cached balance may be outdated. {balanceError}</p>}
                 {/* Multi-stablecoin Asset Selector Pill */}
                 <div className="relative inline-block" ref={coinRef}>
                   <button
@@ -647,13 +655,13 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
                           {
                             id: "USDC",
                             label: "USDC",
-                            sub: "Native SPL Token",
+                            sub: "Available balance",
                             val: usdcBal.toFixed(2),
                           },
                           {
                             id: "USDG",
                             label: "USDG",
-                            sub: "Token-2022 · Lazy ATA active",
+                            sub: "Available balance",
                             val: usdgBal.toFixed(2),
                           },
                         ] as const
@@ -679,11 +687,6 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
                           </div>
                         </button>
                       ))}
-                      <div className="border-t border-border/60 mt-1 pt-2 px-3 pb-1.5">
-                        <p className="text-[11px] text-saffron-text">
-                          cNGN: Pending verified native Solana mint
-                        </p>
-                      </div>
                     </div>
                   )}
                 </div>
@@ -737,7 +740,7 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
                 {wallet.role === "merchant" && (
                   <p className="text-xs text-deep-verdant tabular-nums">
                     Merchant 1.5% utility commission earned:{" "}
-                    {formatNgn(wallet.merchantCommissionUsdc * rate.midRateNgn)} (
+                    {formatNgn(assetToNgn(wallet.merchantCommissionUsdc, rate, "USDC"))} (
                     {wallet.merchantCommissionUsdc.toFixed(2)} USDC)
                   </p>
                 )}
@@ -1005,6 +1008,8 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
             <SendPanel
               wallet={wallet}
               rate={rate}
+              network={solanaNetwork}
+              onRefreshWallet={loadWalletState}
               initialRecipient={prefillRecipient}
               onSuccess={(order, updated) => {
                 handleOrderMutation(order, updated);
@@ -1043,9 +1048,9 @@ export function GbamApp({ initialData }: { initialData: InitialGbamData }) {
         <WalletModeModal
           wallet={wallet}
           onClose={() => setShowWalletModal(false)}
-          onUpdated={(updated) => {
+          onWalletUpdated={(updated) => {
             setWallet(updated);
-            notify(`Signer: ${updated.provider}`);
+            notify(`Linked ${updated.snsSubdomain}`);
           }}
         />
       )}

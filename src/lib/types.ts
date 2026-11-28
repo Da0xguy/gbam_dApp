@@ -3,6 +3,7 @@ export type OrderStatus =
   | "paid"
   | "vending"
   | "success"
+  | "failed"
   | "failed_refund_needed"
   | "refunded";
 
@@ -18,6 +19,7 @@ export type OrderType =
   | "nqr";
 
 export type StablecoinAsset = "USDC" | "USDG";
+export type SolanaNetwork = "mainnet" | "devnet" | "testnet";
 
 export type SigningMode =
   | "embedded-google"
@@ -33,6 +35,13 @@ export interface RateInfo {
   effectiveRateNgn: number;
   updatedAt: string;
   isLiveSource: boolean;
+  /** Market USD price for each stablecoin, cross-checked against the USD/NGN FX rate. */
+  usdcPriceUsd?: number;
+  usdgPriceUsd?: number;
+  usdcRateNgn?: number;
+  usdgRateNgn?: number;
+  cryptoSource?: string;
+  cryptoUpdatedAt?: string;
 }
 
 export interface SnsResolution {
@@ -47,6 +56,7 @@ export interface SnsResolution {
 
 export interface AgentPass {
   id: string;
+  ownerHandle?: string;
   name: string;
   asset: StablecoinAsset;
   dailyLimitNgn: number;
@@ -58,6 +68,7 @@ export interface AgentPass {
 
 export interface PaymentRequest {
   id: string;
+  ownerHandle?: string;
   fromHandle: string;
   amountNgn: number;
   amountUsdc: number;
@@ -74,10 +85,12 @@ export interface OrderRecord {
   status: OrderStatus;
   accountHandle: string;
   counterparty: string;
+  counterpartyAddress?: string;
   asset: StablecoinAsset;
   tokenProgram: "SPL Token" | "Token-2022";
   amountNgn: number;
   amountUsdc: number;
+  spreadUsdc?: number;
   midRateNgn: number;
   rateNgnPerUsd: number;
   bufferPct: number;
@@ -88,9 +101,12 @@ export interface OrderRecord {
   reference: string;
   idempotencyKey: string;
   solanaSignature?: string;
+  solanaNetwork?: SolanaNetwork;
   refundSignature?: string;
   paystackReference?: string;
-  paystackMode?: "sandbox" | "live";
+  paystackMode?: "test" | "live" | "sandbox";
+  paystackFeeNgn?: number;
+  paystackTotalNgn?: number;
   carrier?: CarrierCode;
   phoneNumber?: string;
   billCategory?: BillCategory;
@@ -113,6 +129,13 @@ export interface WalletProfile {
     USDC: number;
     USDG: number;
   };
+  lastOnchainBalances?: {
+    network: SolanaNetwork;
+    USDC: number;
+    USDG: number;
+    SOL: number;
+    observedAt: string;
+  };
   usdgAtaInitialized: boolean;
   merchantCommissionUsdc: number;
   yieldApyPct: number;
@@ -124,4 +147,6 @@ export interface StoreSnapshot {
   orders: OrderRecord[];
   agentPasses: AgentPass[];
   paymentRequests: PaymentRequest[];
+  authAccounts?: Record<string, { handle: string; snsDomain?: string }>;
+  onchainCursors?: Record<string, string>;
 }

@@ -1,0 +1,240 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState, type ComponentProps } from "react";
+import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
+import { useCreateWallet, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
+import { createSolanaRpc, createSolanaRpcSubscriptions } from "@solana/kit";
+import { apiFetch, setApiTokenProvider } from "@/lib/api-fetch";
+import type { InitialGbamData } from "@/components/GbamApp";
+import { GbamApp } from "@/components/GbamApp";
+import { GbamLogo } from "@/components/GbamLogo";
+import type { SolanaNetwork } from "@/lib/solana-network";
+
+const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
+
+type SessionResponse = Partial<InitialGbamData> & {
+  needsOnboarding?: boolean;
+  needsWallet?: boolean;
+  snsDomain?: string | null;
+  accountType?: "returning" | "existing-wallet-needs-link" | "new-user";
+  linkedWallets?: Array<{
+    address: string;
+    chain_type: "solana";
+    wallet_client_type?: string;
+  }>;
+  error?: string;
+};
+
+export function PrivyApp({ network }: { network: SolanaNetwork }) {
+  if (!PRIVY_APP_ID) {
+    return <AuthMessage message="Add NEXT_PUBLIC_PRIVY_APP_ID to .env to enable Privy sign in." />;
+  }
+
+  return (
+    <PrivyProvider
+      appId={PRIVY_APP_ID}
+      config={getPrivyConfig(network)}
+    >
+      <PrivyAppSession />
+    </PrivyProvider>
+  );
+}
+
+function getPrivyConfig(network: SolanaNetwork) {
+  type PrivySolanaChain = "solana:mainnet" | "solana:devnet" | "solana:testnet";
+  const chain = `solana:${network}` as PrivySolanaChain;
+  const rpcUrl = {
+    mainnet: "https://api.mainnet.solana.com",
+    devnet: "https://api.devnet.solana.com",
+    testnet: "https://api.testnet.solana.com",
+  }[network];
+  const wsUrl = rpcUrl.replace(/^https:/, "wss:");
+  const blockExplorerUrl = network === "mainnet"
+    ? "https://explorer.solana.com"
+    : `https://explorer.solana.com/?cluster=${network}`;
+  const rpcs = {
+    [chain]: {
+      rpc: createSolanaRpc(rpcUrl),
+      rpcSubscriptions: createSolanaRpcSubscriptions(wsUrl),
+      blockExplorerUrl,
+    },
+  };
+
+  // The SDK's generated RPC types currently narrow this map to a test-only
+  // schema, while the documented config accepts all three Solana clusters.
+  return {
+    loginMethods: ["google", "apple", "email"] as ("google" | "apple" | "email")[],
+    embeddedWallets: {
+      solana: { createOnLogin: "users-without-wallets" as const },
+    },
+    externalWallets: { solana: { chain } },
+    solana: { rpcs },
+    appearance: { theme: "light" as const, accentColor: "#8052ff" as const },
+  } as NonNullable<ComponentProps<typeof PrivyProvider>["config"]>;
+}
+
+function PrivyAppSession() {
+  const { ready, authenticated, login, logout, getAccessToken } = usePrivy();
+  const { createWallet } = useCreateWallet();
+  const { wallets, ready: walletsReady } = useSolanaWallets();
+  const [session, setSession] = useState<SessionResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [snsName, setSnsName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [creatingWallet, setCreatingWallet] = useState(false);
+  const solanaAddress =
+    wallets[0]?.address ??
+    session?.linkedWallets?.find((wallet) => wallet.wallet_client_type === "privy")?.address ??
+    session?.linkedWallets?.[0]?.address;
+
+  const tokenProvider = useCallback(() => getAccessToken(), [getAccessToken]);
+  useEffect(() => {
+    setApiTokenProvider(authenticated ? tokenProvider : null);
+    return () => setApiTokenProvider(null);
+  }, [authenticated, tokenProvider]);
+
+  const refreshSession = useCallback(async () => {
+    if (!authenticated || !walletsReady) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const token = await getAccessToken();
+      const response = await fetch("/api/auth/session", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        cache: "no-store",
+      });
+      const data = (await response.json()) as SessionResponse;
+      if (!response.ok) throw new Error(data.error ?? "Could not load your account.");
+      setSession(data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load your account.");
+    } finally {
+      setLoading(false);
+    }
+  }, [authenticated, getAccessToken, wallets, walletsReady]);
+
+  useEffect(() => {
+    if (!authenticated) {
+      setSession(null);
+      return;
+    }
+    void refreshSession();
+  }, [authenticated, refreshSession]);
+
+  async function finishSignup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!solanaAddress) {
+      setError("Privy is still creating your Solana wallet. Try again in a moment.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await apiFetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          address: solanaAddress,
+          snsDomain: snsName.trim() || undefined,
+        }),
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? "Could not create your account.");
+      await refreshSession();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create your account.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function createSolanaWallet() {
+    setCreatingWallet(true);
+    setError(null);
+    try {
+      await createWallet();
+      await refreshSession();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not create a Solana wallet. Check that embedded Solana wallets are enabled in your Privy dashboard."
+      );
+    } finally {
+      setCreatingWallet(false);
+    }
+  }
+
+  if (!ready || loading) return <AuthMessage message="Loading your secure wallet…" />;
+  if (!authenticated) {
+    return (
+      <main className="min-h-screen bg-canvas text-ink flex items-center justify-center px-5 py-12">
+        <section className="w-full max-w-md rounded-3xl border border-border bg-surface p-7 sm:p-9 shadow-sm">
+          <div className="flex items-center gap-2"><GbamLogo size={30} /><span className="text-xl font-medium">gbam</span></div>
+          <h1 className="mt-8 text-3xl font-medium tracking-tight">Sign in to your wallet</h1>
+          <p className="mt-2 text-sm leading-6 text-ash-gray">Continue securely with your email, Google, or Apple account. Privy creates your Solana wallet when you sign in.</p>
+          {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          <button type="button" onClick={() => login({ loginMethods: ["google", "apple", "email"] })} className="mt-7 min-h-12 w-full rounded-full bg-electric-iris px-5 text-sm font-semibold text-white hover:bg-electric-iris-hover">Continue</button>
+          <p className="mt-4 text-center text-xs text-ash-gray">Google · Apple · Email</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (session?.needsOnboarding || session?.needsWallet) {
+    return (
+      <main className="min-h-screen bg-canvas text-ink flex items-center justify-center px-5 py-12">
+        <section className="w-full max-w-lg rounded-3xl border border-border bg-surface p-7 sm:p-9 shadow-sm">
+          <div className="flex items-center justify-between"><div className="flex items-center gap-2"><GbamLogo size={28} /><span className="text-lg font-medium">gbam</span></div><button type="button" onClick={() => void logout()} className="text-sm text-ash-gray hover:text-ink">Sign out</button></div>
+          <p className="mt-8 text-xs font-semibold uppercase tracking-wide text-electric-iris">Account setup</p>
+          <h1 className="mt-2 text-3xl font-medium tracking-tight">Make this wallet yours</h1>
+          <p className="mt-2 text-sm leading-6 text-ash-gray">Your Privy sign in is connected. Link an SNS .sol name you already own, or skip this step and add one later.</p>
+          <div className="mt-5 rounded-2xl bg-subtle p-4 text-xs text-ash-gray">
+            {solanaAddress ? <>Privy Solana wallet <span className="mt-1 block break-all font-mono text-ink">{solanaAddress}</span></> : "Your Privy account is ready. Create its Solana wallet to finish setup."}
+          </div>
+          {!solanaAddress ? (
+            <div className="mt-5 space-y-3">
+              {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+              <button type="button" onClick={() => void createSolanaWallet()} disabled={creatingWallet} className="min-h-12 w-full rounded-full bg-electric-iris px-5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60">{creatingWallet ? "Creating Solana wallet…" : "Create Solana wallet"}</button>
+              <p className="text-xs leading-5 text-ash-gray">If wallet creation fails, enable Solana embedded wallets in the Privy dashboard and try again.</p>
+            </div>
+          ) : (
+          <form onSubmit={finishSignup} className="mt-5 space-y-3">
+            <label htmlFor="sns-domain" className="block text-sm font-medium">Your Solana name <span className="font-normal text-ash-gray">(optional)</span></label>
+            <input id="sns-domain" value={snsName} onChange={(event) => setSnsName(event.target.value)} placeholder="yourname.sol" autoComplete="off" className="min-h-12 w-full rounded-xl border border-border bg-canvas px-4 text-sm outline-none focus:border-electric-iris" />
+            <p className="text-xs leading-5 text-ash-gray">We verify that the name resolves to this exact wallet before linking it.</p>
+            {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+            <button type="submit" disabled={submitting || !solanaAddress} className="min-h-12 w-full rounded-full bg-electric-iris px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{submitting ? "Setting up…" : snsName.trim() ? "Verify name and continue" : "Continue without a .sol name"}</button>
+          </form>
+          )}
+        </section>
+      </main>
+    );
+  }
+
+  if (!session?.wallet || !session.rate || !session.orders) {
+    return <AuthMessage message={error ?? "Could not load your wallet. Please retry."} onRetry={() => void refreshSession()} />;
+  }
+
+  return (
+    <GbamApp
+      initialData={{
+        wallet: session.wallet,
+        rate: session.rate,
+        orders: session.orders,
+        agentPasses: session.agentPasses ?? [],
+        paymentRequests: session.paymentRequests ?? [],
+        network: session.network,
+        balanceStatus: session.balanceStatus,
+        balanceError: session.balanceError,
+        solBalance: session.solBalance,
+      }}
+      onSignOut={() => void logout()}
+    />
+  );
+}
+
+function AuthMessage({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return <main className="min-h-screen bg-canvas text-ink grid place-items-center px-6"><div className="text-center"><GbamLogo size={34} /><p className="mt-4 text-sm text-ash-gray">{message}</p>{onRetry && <button type="button" onClick={onRetry} className="mt-4 rounded-full bg-electric-iris px-5 py-2.5 text-sm text-white">Retry</button>}</div></main>;
+}

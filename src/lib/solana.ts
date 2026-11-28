@@ -102,7 +102,41 @@ export async function resolveSnsOrAddress(rawInput: string): Promise<SnsResoluti
     };
   }
 
-  // Normalize handle: accepts "ada", "ada@gbam.sol", "ada.gbam.sol", "ada.sns", or "@ada"
+  // Native SNS names use the top-level .sol domain. Keep the app's existing
+  // @gbam.sol aliases separate; those resolve as subdomains of gbam.sol.
+  const nativeSnsName = trimmed.endsWith(".sol") && !trimmed.endsWith(".gbam.sol") && !trimmed.includes("@");
+  if (nativeSnsName) {
+    const domain = trimmed.replace(/\.sol$/, "");
+    if (!domain || /[^a-z0-9_-]/.test(domain)) return null;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(
+        `https://sns-sdk-proxy.bonfida.workers.dev/resolve/${encodeURIComponent(trimmed)}`,
+        { signal: controller.signal, cache: "no-store" }
+      );
+      clearTimeout(timeout);
+      if (res.ok) {
+        const payload = (await res.json()) as { s?: string; result?: string };
+        if (payload.s === "ok" && payload.result && isValidSolanaAddress(payload.result)) {
+          return {
+            domain: trimmed,
+            subdomain: trimmed,
+            address: payload.result,
+            ownerLabel: trimmed,
+            preferredAsset: "USDC",
+            verified: true,
+            source: "sns-rpc",
+          };
+        }
+      }
+    } catch {
+      // SNS lookup is optional during signup; the user can retry.
+    }
+    return null;
+  }
+
+  // Normalize app aliases: "ada", "ada@gbam.sol", "ada.gbam.sol", or "@ada".
   const cleanName = trimmed
     .replace(/^@/, "")
     .replace(/@gbam\.sol$/, "")

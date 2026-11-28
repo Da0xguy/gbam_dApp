@@ -1,4 +1,6 @@
 "use client";
+import { apiFetch } from "@/lib/api-fetch";
+import { getAssetRateNgn } from "@/lib/rate";
 
 import { useEffect, useState } from "react";
 import {
@@ -72,7 +74,7 @@ export function AirtimePanel({
   const parsedNgn = Number(amountInput);
   const validNgn = Number.isFinite(parsedNgn) && parsedNgn >= 50 && parsedNgn <= 500000;
   const quotedAmount = validNgn
-    ? Number((parsedNgn / rate.effectiveRateNgn).toFixed(4))
+    ? Number((parsedNgn / getAssetRateNgn(rate, asset, true)).toFixed(4))
     : 0;
   const availableAsset = wallet.balances[asset] ?? 0;
   const insufficientBalance = quotedAmount > availableAsset;
@@ -92,7 +94,7 @@ export function AirtimePanel({
     setStepState("paying");
 
     try {
-      const quoteRes = await fetch("/api/quote", {
+      const quoteRes = await apiFetch("/api/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amountNgn: parsedNgn, type: "airtime", asset }),
@@ -100,7 +102,7 @@ export function AirtimePanel({
       const quoteData = await quoteRes.json();
       if (!quoteRes.ok) throw new Error(quoteData.error ?? "Failed to fetch quote.");
 
-      const createRes = await fetch("/api/orders", {
+      const createRes = await apiFetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -120,7 +122,7 @@ export function AirtimePanel({
       if (!createRes.ok) throw new Error(createData.error ?? "Failed to create bill order.");
       setActiveOrder(createData.order);
 
-      const payRes = await fetch(`/api/orders/${createData.order.id}/pay`, {
+      const payRes = await apiFetch(`/api/orders/${createData.order.id}/pay`, {
         method: "POST",
       });
       const payData = await payRes.json();
@@ -129,7 +131,7 @@ export function AirtimePanel({
       onOrderUpdated(payData.order, payData.wallet);
 
       setStepState("vending");
-      const vendRes = await fetch(`/api/orders/${createData.order.id}/vend`, {
+      const vendRes = await apiFetch(`/api/orders/${createData.order.id}/vend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ simulateFailure }),
@@ -150,7 +152,7 @@ export function AirtimePanel({
     if (!activeOrder) return;
     setRefunding(true);
     try {
-      const res = await fetch(`/api/orders/${activeOrder.id}/refund`, {
+      const res = await apiFetch(`/api/orders/${activeOrder.id}/refund`, {
         method: "POST",
       });
       const data = await res.json();
@@ -478,7 +480,7 @@ export function AirtimePanel({
           <div className="flex items-center justify-between">
             <span className="text-ash-gray">Locked rate vs mid-market</span>
             <span className="text-ink">
-              ₦{rate.effectiveRateNgn.toLocaleString("en-NG")}/$ (Mid: ₦
+              1 {asset} ≈ ₦{getAssetRateNgn(rate, asset, true).toLocaleString("en-NG")} (USD/NGN mid: ₦
               {rate.midRateNgn.toLocaleString("en-NG")} · {rate.bufferPct}% spread)
             </span>
           </div>

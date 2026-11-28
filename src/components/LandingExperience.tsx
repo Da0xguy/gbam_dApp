@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import { motion } from "motion/react";
 import { GbamLogo } from "./GbamLogo";
 import { GbamCoinsStage } from "./gbam3d/GbamCoinsStage";
 
@@ -24,11 +25,11 @@ const STORY_PANELS: StoryPanel[] = [
   {
     id: "overview",
     navLabel: "Overview",
-    dockLabel: "01. GBAM!!!",
+    dockLabel: "01. Overview",
     targetProgress: 0.0,
     eyebrow: ["Solana-native", "Naira-first", "Non-custodial"],
     headline: "Money wey dey land gbam.",
-    body: "Hold USDC and USDG under the hood, view your entire balance in naira (₦), and spend straight from your account — with zero visible fees.",
+    body: "Hold USDC and USDG, see your total balance in naira (₦), and spend from one account. Supported payments have no network fee.",
     primaryCtaLabel: "Launch gbam app",
     primaryCtaHref: "/app",
     secondaryActionLabel: "Scroll to split into coins",
@@ -37,11 +38,11 @@ const STORY_PANELS: StoryPanel[] = [
   {
     id: "stablecoins",
     navLabel: "Stablecoins",
-    dockLabel: "02. Split Coins",
+    dockLabel: "02. Stablecoins",
     targetProgress: 0.36,
-    eyebrow: ["USDC", "USDG (Token-2022)", "cNGN Rails", "Live NGN/USD"],
+    eyebrow: ["USDC", "USDG", "Indicative NGN/USD"],
     headline: "Dollars underneath. Naira in front.",
-    body: "GBAM splits your balance across native Solana stablecoins with live NGN/USD conversion, instant USDC ↔ USDG swaps, and cross-chain funding via CCTP and NEAR Intents.",
+    body: "Hold USDC and USDG on Solana, with cNGN and SOL also supported. View an indicative NGN/USD rate, swap between stablecoins, or fund across chains with CCTP and NEAR Intents.",
     primaryCtaLabel: "Open wallet",
     primaryCtaHref: "/app",
     secondaryActionLabel: "See everyday spending",
@@ -54,7 +55,7 @@ const STORY_PANELS: StoryPanel[] = [
     targetProgress: 0.65,
     eyebrow: [".sns Handles", "NGN Bank Payouts", "Paystack Bills"],
     headline: "Move money like a message.",
-    body: "Send to any name@gbam.sol or .sns handle, scan Solana Pay and NQR codes, transfer naira to local bank accounts, or buy airtime, data, and electricity from one balance.",
+    body: "Send to a @gbam.sol handle, scan Solana Pay or NQR codes, transfer naira to local bank accounts, or buy airtime, data, and electricity from one balance.",
     primaryCtaLabel: "Try send & bills",
     primaryCtaHref: "/app",
     secondaryActionLabel: "Watch coins reform GBAM!!",
@@ -63,11 +64,11 @@ const STORY_PANELS: StoryPanel[] = [
   {
     id: "custody",
     navLabel: "Custody",
-    dockLabel: "04. GBAM!!",
+    dockLabel: "04. Custody",
     targetProgress: 0.96,
     eyebrow: ["Google & Apple Sign-In", "Agent Passes", "Merchant Mode"],
-    headline: "No seed phrases. Always your keys.",
-    body: "Sign in with Google or Apple in seconds via non-custodial embedded wallets, share payment links, issue scoped Agent Passes, or switch to Merchant Mode to earn utility margin.",
+    headline: "Sign in simply. Stay in control.",
+    body: "Use Google or Apple sign-in with a non-custodial embedded wallet, share payment links, issue scoped Agent Passes, or switch to Merchant Mode.",
     primaryCtaLabel: "Open gbam app",
     primaryCtaHref: "/app",
   },
@@ -108,7 +109,6 @@ export function LandingExperience({
 
   const [activeStage, setActiveStage] = useState(0);
   const [stageReady, setStageReady] = useState(false);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const handleStageReady = useCallback(() => {
@@ -203,10 +203,13 @@ export function LandingExperience({
           stageReady ? "opacity-0 invisible" : "opacity-100 visible"
         }`}
       >
-        <div className="flex items-center gap-2.5 text-sm font-medium tracking-tight text-[#0d0c0b]">
-          <GbamLogo size={20} />
-          <span>gbam</span>
-        </div>
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, scale: 0.94, y: 8 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <GbamLogo size={34} />
+        </motion.div>
         <p className="text-xs text-[#0d0c0b]/55">Preparing 3D stage…</p>
       </div>
 
@@ -224,8 +227,8 @@ export function LandingExperience({
         className="fixed top-0 left-0 z-40 h-[2px] w-full origin-left bg-[#8052ff] opacity-80 will-change-transform"
       />
 
-      {/* Fixed 3-Zone Top Bar */}
-      <header className="fixed top-0 right-0 left-0 z-30 flex items-center justify-between gap-8 bg-[#f3f1ec]/92 px-4 py-3 md:px-10 md:py-4 border-b border-[#0d0c0b]/8">
+      {/* Fixed Header: wordmark, single chapter navigator, and app action */}
+      <header className="fixed top-0 right-0 left-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#0d0c0b]/8 bg-[#f3f1ec]/92 px-4 py-2 md:flex-nowrap md:gap-8 md:px-10 md:py-3">
         {/* Zone 1: Single clean wordmark */}
         <Link
           href="/"
@@ -235,32 +238,40 @@ export function LandingExperience({
           }}
           className="flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-tight text-[#0d0c0b] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8052ff]"
         >
-          <GbamLogo size={20} />
-          <span>gbam</span>
+          <motion.span
+            initial={reducedMotion ? false : { opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.55, delay: 0.12 }}
+            className="flex"
+          >
+            <GbamLogo size={28} />
+          </motion.span>
         </Link>
 
-        {/* Zone 2: 4 concise single-line section links */}
         <nav
-          aria-label="Landing sections"
-          className="hidden md:flex items-center gap-6"
+          aria-label="Landing chapters"
+          className="order-3 flex w-full min-w-0 items-center justify-center overflow-x-auto md:order-none md:w-auto md:flex-1"
         >
-          {STORY_PANELS.map((panel, idx) => (
-            <button
-              key={panel.id}
-              type="button"
-              onClick={() => scrollToProgress(panel.targetProgress)}
-              className={`min-h-9 cursor-pointer whitespace-nowrap shrink-0 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8052ff] ${
-                activeStage === idx
-                  ? "font-semibold text-[#0d0c0b] underline decoration-[#8052ff] decoration-2 underline-offset-4"
-                  : "font-medium text-[#0d0c0b]/65 hover:text-[#0d0c0b]"
-              }`}
-            >
-              {panel.navLabel}
-            </button>
-          ))}
+          <div className="flex w-max min-w-max items-center gap-1 rounded-full border border-[#0d0c0b]/12 bg-white p-1 shadow-sm">
+            {STORY_PANELS.map((panel, idx) => (
+              <button
+                key={panel.id}
+                type="button"
+                onClick={() => scrollToProgress(panel.targetProgress)}
+                aria-current={activeStage === idx ? "step" : undefined}
+                className={`min-h-8 cursor-pointer rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8052ff] ${
+                  activeStage === idx
+                    ? "bg-[#0a0908] text-white"
+                    : "text-[#0d0c0b]/70 hover:bg-[#f3f1ec] hover:text-[#0d0c0b]"
+                }`}
+              >
+                {panel.dockLabel}
+              </button>
+            ))}
+          </div>
         </nav>
 
-        {/* Zone 3: 1 Primary CTA */}
+        {/* Primary app action */}
         <div className="flex shrink-0 items-center">
           <Link
             href="/app"
@@ -298,7 +309,7 @@ export function LandingExperience({
                   ·
                 </span>
                 <span className="font-mono tabular-nums text-[#15846e]">
-                  $1 = ₦{liveNgnRate.toLocaleString("en-NG", { maximumFractionDigits: 0 })}
+                  Indicative · $1 = ₦{liveNgnRate.toLocaleString("en-NG", { maximumFractionDigits: 0 })}
                 </span>
               </div>
 
@@ -337,47 +348,6 @@ export function LandingExperience({
           </section>
         ))}
       </main>
-
-      {/* Collapsible Compact Bottom Stage Dock (Zero Viewport Occlusion, No backdrop-blur) */}
-      <div className="fixed right-0 bottom-2 left-0 z-30 flex flex-col items-center px-3 md:bottom-4 pointer-events-none">
-        <button
-          type="button"
-          onClick={() => setDockCollapsed((v) => !v)}
-          aria-expanded={!dockCollapsed}
-          className="pointer-events-auto mb-1.5 inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border border-[#0d0c0b]/12 bg-white px-3 py-1 text-[11px] font-medium text-[#0d0c0b]/70 transition-colors hover:text-[#0d0c0b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8052ff]"
-        >
-          {dockCollapsed ? (
-            <>
-              <ChevronUp className="h-3 w-3" aria-hidden="true" />
-              <span>Show chapters</span>
-            </>
-          ) : (
-            <>
-              <ChevronDown className="h-3 w-3" aria-hidden="true" />
-              <span>Hide chapters</span>
-            </>
-          )}
-        </button>
-
-        {!dockCollapsed && (
-          <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#0d0c0b]/12 bg-white p-1 shadow-sm">
-            {STORY_PANELS.map((panel, idx) => (
-              <button
-                key={panel.id}
-                type="button"
-                onClick={() => scrollToProgress(panel.targetProgress)}
-                className={`min-h-8 cursor-pointer rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8052ff] ${
-                  activeStage === idx
-                    ? "bg-[#0a0908] text-white"
-                    : "text-[#0d0c0b]/70 hover:bg-[#f3f1ec] hover:text-[#0d0c0b]"
-                }`}
-              >
-                {panel.dockLabel}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
 
       {/* Tall Scroll Track driving the 3D choreography */}
       <div aria-hidden="true" className="relative z-1 h-[540vh] min-h-[3200px]" />

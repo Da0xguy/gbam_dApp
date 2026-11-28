@@ -30,8 +30,8 @@ if (fs.existsSync(lockPath)) {
   }
 }
 
-const nextBin = path.resolve(process.cwd(), "node_modules", ".bin", "next");
-const child = spawn(nextBin, ["dev", "-p", port, "-H", hostname], {
+const nextBin = path.resolve(process.cwd(), "node_modules", "next", "dist", "bin", "next");
+const child = spawn(process.execPath, [nextBin, "dev", "-p", port, "-H", hostname], {
   stdio: "inherit",
   env: process.env,
 });

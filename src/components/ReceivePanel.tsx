@@ -1,4 +1,6 @@
 "use client";
+import { apiFetch } from "@/lib/api-fetch";
+import { getAssetRateNgn } from "@/lib/rate";
 
 import { useEffect, useState } from "react";
 import { Check, Copy, Loader2, Sparkles } from "lucide-react";
@@ -27,14 +29,14 @@ export function ReceivePanel({
   const parsedNgn = Number(requestNgn);
   const validNgn = Number.isFinite(parsedNgn) && parsedNgn > 0;
   const requestedAmount = validNgn
-    ? Number((parsedNgn / rate.midRateNgn).toFixed(4))
+    ? Number((parsedNgn / getAssetRateNgn(rate, asset)).toFixed(4))
     : undefined;
 
   useEffect(() => {
     let cancelled = false;
     async function refreshRef() {
       try {
-        const res = await fetch("/api/quote", {
+        const res = await apiFetch("/api/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -83,7 +85,7 @@ export function ReceivePanel({
   async function handleSimulateReceive() {
     setSimulating(true);
     try {
-      const res = await fetch("/api/wallet", {
+      const res = await apiFetch("/api/wallet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -172,7 +174,7 @@ export function ReceivePanel({
         </div>
         {requestedAmount !== undefined && (
           <p className="text-xs text-ash-gray tabular-nums">
-            QR requests {requestedAmount.toFixed(4)} {asset} ({asset === "USDG" ? "Token-2022" : "SPL Token"})
+            QR requests {requestedAmount.toFixed(4)} {asset}
           </p>
         )}
       </div>

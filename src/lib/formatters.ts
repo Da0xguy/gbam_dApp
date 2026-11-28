@@ -62,6 +62,8 @@ export function getStatusLabel(status: OrderStatus): string {
       return "Awaiting USDC payment";
     case "paid":
       return "USDC confirmed";
+    case "failed":
+      return "Failed";
     case "vending":
       return "Vending airtime";
     case "success":

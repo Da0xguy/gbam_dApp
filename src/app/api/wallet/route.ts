@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getNgnUsdRate, ngnToUsdc, usdcToNgn } from "@/lib/rate";
+import { assetToNgn, getNgnUsdRate, getAssetRateNgn, ngnToAsset } from "@/lib/rate";
 import {
   generateDemoSignature,
   generatePaymentReference,
   getTokenProgramForAsset,
 } from "@/lib/solana";
 import { getTotalStablecoinBalance, readStore, writeStore } from "@/lib/store";
+import { getAuthenticatedAccount } from "@/lib/privy-server";
 import type { OrderRecord, SigningMode, StablecoinAsset } from "@/lib/types";
+import { withLiveBalances } from "@/lib/solana-balance";
+import { syncWalletOnchainActivity } from "@/lib/solana-activity";
 
 const SIGNING_LABELS: Record<SigningMode, string> = {
   "embedded-google": "Google (Privy Embedded)",
@@ -35,9 +38,13 @@ function resolveNubanName(bankName: string, accountNumber: string): string {
 }
 
 export async function GET(request: NextRequest) {
-  const handle = request.nextUrl.searchParams.get("handle") ?? "tunde@gbam.sol";
+  const account = await getAuthenticatedAccount(request);
+  if (!account) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  const handle = account.handle;
+  await syncWalletOnchainActivity(handle);
   const store = readStore();
-  const wallet = store.wallets[handle] ?? store.wallets["tunde@gbam.sol"];
+  const wallet = store.wallets[handle];
+  if (!wallet) return NextResponse.json({ error: "Wallet account not found." }, { status: 404 });
   const rate = await getNgnUsdRate();
 
   const orders = store.orders
@@ -45,17 +52,20 @@ export async function GET(request: NextRequest) {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const totalStablecoin = getTotalStablecoinBalance(wallet);
-  const nairaBalance = usdcToNgn(totalStablecoin, rate.midRateNgn);
+  const live = await withLiveBalances(wallet);
+  const liveTotal = live.wallet.balances.USDC + live.wallet.balances.USDG;
 
   return NextResponse.json(
     {
-      wallet,
-      totalStablecoin,
-      nairaBalance,
+      ...live,
+      totalStablecoin: live.balanceStatus !== "unavailable" ? liveTotal : totalStablecoin,
+      nairaBalance:
+        assetToNgn(live.balanceStatus !== "unavailable" ? live.wallet.balances.USDC : wallet.balances.USDC, rate, "USDC") +
+        assetToNgn(live.balanceStatus !== "unavailable" ? live.wallet.balances.USDG : wallet.balances.USDG, rate, "USDG"),
       rate,
       orders,
-      agentPasses: store.agentPasses,
-      paymentRequests: store.paymentRequests,
+      agentPasses: store.agentPasses.filter((pass) => pass.ownerHandle === wallet.handle),
+      paymentRequests: store.paymentRequests.filter((item) => item.ownerHandle === wallet.handle),
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -63,6 +73,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const account = await getAuthenticatedAccount(request);
+    if (!account) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
     const body = (await request.json()) as {
       action?:
         | "onramp"
@@ -88,9 +100,10 @@ export async function POST(request: NextRequest) {
       agentPassId?: string;
     };
 
-    const handle = body.handle ?? "tunde@gbam.sol";
+    const handle = account.handle;
     const store = readStore();
-    const wallet = store.wallets[handle] ?? store.wallets["tunde@gbam.sol"];
+    const wallet = store.wallets[handle];
+    if (!wallet) return NextResponse.json({ error: "Wallet account not found." }, { status: 404 });
 
     if (body.action === "resolve_nuban") {
       const acct = (body.accountNumber ?? "").replace(/\D/g, "");
@@ -119,11 +132,14 @@ export async function POST(request: NextRequest) {
     }
 
     const rate = await getNgnUsdRate();
+    if (!rate.isLiveSource || !rate.cryptoUpdatedAt || rate.midRateNgn <= 0) {
+      return NextResponse.json({ error: "Live FX and stablecoin market pricing are unavailable. Try again shortly." }, { status: 503 });
+    }
     const asset: StablecoinAsset = body.asset === "USDG" ? "USDG" : "USDC";
     const now = new Date().toISOString();
 
     if (body.action === "agent_spend" && body.agentPassId) {
-      const pass = store.agentPasses.find((p) => p.id === body.agentPassId);
+      const pass = store.agentPasses.find((p) => p.id === body.agentPassId && p.ownerHandle === wallet.handle);
       if (!pass) {
         return NextResponse.json({ error: "Agent pass not found." }, { status: 404 });
       }
@@ -137,8 +153,8 @@ export async function POST(request: NextRequest) {
       if (!Number.isFinite(spendNgn) || spendNgn < 100) {
         return NextResponse.json({ error: "Invalid agent spend amount." }, { status: 400 });
       }
-      const spendUsdc = ngnToUsdc(spendNgn, rate.effectiveRateNgn);
-      const spentTodayNgn = pass.spentTodayUsdc * rate.midRateNgn;
+      const spendUsdc = ngnToAsset(spendNgn, rate, pass.asset, true);
+      const spentTodayNgn = pass.spentTodayUsdc * getAssetRateNgn(rate, pass.asset);
       if (spentTodayNgn + spendNgn > pass.dailyLimitNgn) {
         return NextResponse.json(
           {
@@ -182,7 +198,7 @@ export async function POST(request: NextRequest) {
       };
       store.orders.unshift(order);
       writeStore(store);
-      return NextResponse.json({ wallet, order, agentPasses: store.agentPasses });
+      return NextResponse.json({ wallet, order, agentPasses: store.agentPasses.filter((item) => item.ownerHandle === wallet.handle) });
     }
 
     if (body.action === "pay_request" && body.requestId) {
@@ -191,7 +207,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Payment request not found." }, { status: 404 });
       }
       if (reqItem.status === "paid") {
-        return NextResponse.json({ wallet, paymentRequests: store.paymentRequests });
+        return NextResponse.json({ wallet, paymentRequests: store.paymentRequests.filter((item) => item.ownerHandle === wallet.handle) });
       }
       const reqAsset = reqItem.asset;
       if ((wallet.balances[reqAsset] ?? 0) < reqItem.amountUsdc) {
@@ -233,7 +249,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         wallet,
         order,
-        paymentRequests: store.paymentRequests,
+        paymentRequests: store.paymentRequests.filter((item) => item.ownerHandle === wallet.handle),
       });
     }
 
@@ -241,15 +257,16 @@ export async function POST(request: NextRequest) {
       const amountNgn = Number(body.amountNgn);
       const fromAsset: StablecoinAsset = asset;
       const toAsset: StablecoinAsset = fromAsset === "USDC" ? "USDG" : "USDC";
-      const amountUsdc = ngnToUsdc(amountNgn, rate.midRateNgn);
-      if (!Number.isFinite(amountNgn) || amountNgn < 100 || amountUsdc <= 0) {
+      const sourceAmount = ngnToAsset(amountNgn, rate, fromAsset);
+      const targetAmount = ngnToAsset(amountNgn, rate, toAsset);
+      if (!Number.isFinite(amountNgn) || amountNgn < 100 || sourceAmount <= 0 || targetAmount <= 0) {
         return NextResponse.json({ error: "Enter a valid swap amount (min ₦100)." }, { status: 400 });
       }
-      if ((wallet.balances[fromAsset] ?? 0) < amountUsdc) {
+      if ((wallet.balances[fromAsset] ?? 0) < sourceAmount) {
         return NextResponse.json({ error: `Insufficient ${fromAsset} balance.` }, { status: 400 });
       }
-      wallet.balances[fromAsset] = Number((wallet.balances[fromAsset] - amountUsdc).toFixed(4));
-      wallet.balances[toAsset] = Number((wallet.balances[toAsset] + amountUsdc).toFixed(4));
+      wallet.balances[fromAsset] = Number((wallet.balances[fromAsset] - sourceAmount).toFixed(4));
+      wallet.balances[toAsset] = Number((wallet.balances[toAsset] + targetAmount).toFixed(4));
       if (toAsset === "USDG") wallet.usdgAtaInitialized = true;
       const reference = await generatePaymentReference();
       const order: OrderRecord = {
@@ -261,14 +278,14 @@ export async function POST(request: NextRequest) {
         asset: toAsset,
         tokenProgram: getTokenProgramForAsset(toAsset),
         amountNgn,
-        amountUsdc,
+        amountUsdc: targetAmount,
         midRateNgn: rate.midRateNgn,
         rateNgnPerUsd: rate.midRateNgn,
         bufferPct: 0,
         rateSource: "Jupiter Swap · 0.05% stablecoin spread",
         feeSponsored: true,
         relayer: "Kora Relayer",
-        routeLabel: `Jupiter (${fromAsset} → ${toAsset} Token-2022)`,
+        routeLabel: `Stablecoin swap (${fromAsset} → ${toAsset})`,
         reference,
         idempotencyKey: `gbam_swap_${reference}`,
         solanaSignature: generateDemoSignature(`swap_${reference}`),
@@ -292,57 +309,21 @@ export async function POST(request: NextRequest) {
     const reference = await generatePaymentReference();
 
     if (body.action === "cashout") {
-      const amountUsdc = ngnToUsdc(amountNgn, rate.effectiveRateNgn);
-      if ((wallet.balances[asset] ?? 0) < amountUsdc) {
-        return NextResponse.json(
-          { error: `Insufficient ${asset} balance for this payout.` },
-          { status: 400 }
-        );
-      }
-      wallet.balances[asset] = Number((wallet.balances[asset] - amountUsdc).toFixed(4));
-      const isNqr = body.routeLabel?.includes("NQR");
-      const isCrossChain = body.routeLabel?.includes("CCTP") || body.routeLabel?.includes("NEAR");
+      return NextResponse.json(
+        { error: "Cashout is unavailable until the treasury program can verify and settle the user's on-chain deposit." },
+        { status: 409 }
+      );
+    }
 
-      const counterparty = body.bankName
-        ? `${body.bankName}${body.accountNumber ? ` · ${body.accountNumber.slice(-4)}` : ""}`
-        : isNqr
-          ? "NQR Merchant QR"
-          : "GTBank · NIP Payout";
-
-      const order: OrderRecord = {
-        id: `ord_${Date.now().toString(36)}`,
-        type: isNqr ? "nqr" : isCrossChain ? "crosschain" : "cashout",
-        status: "success",
-        accountHandle: wallet.handle,
-        counterparty,
-        asset,
-        tokenProgram: getTokenProgramForAsset(asset),
-        amountNgn,
-        amountUsdc,
-        midRateNgn: rate.midRateNgn,
-        rateNgnPerUsd: rate.effectiveRateNgn,
-        bufferPct: rate.bufferPct,
-        rateSource: `${rate.source} · Locked FX`,
-        feeSponsored: true,
-        relayer: "Kora Relayer",
-        routeLabel:
-          body.routeLabel ?? "Licensed NGN Payout Partner (Sandbox)",
-        reference,
-        idempotencyKey: `gbam_cashout_${reference}`,
-        solanaSignature: generateDemoSignature(`cashout_${reference}`),
-        note: body.accountName
-          ? `Recipient: ${body.accountName}`
-          : "Instant Naira bank settlement",
-        createdAt: now,
-        updatedAt: now,
-      };
-      store.orders.unshift(order);
-      writeStore(store);
-      return NextResponse.json({ wallet, order, rate });
+    if (body.action === "onramp") {
+      return NextResponse.json(
+        { error: "Use the Paystack deposit flow to create and verify an NGN payment." },
+        { status: 409 }
+      );
     }
 
     // On-ramp or incoming Solana Pay simulation
-    const amountUsdc = ngnToUsdc(amountNgn, rate.midRateNgn);
+    const amountUsdc = ngnToAsset(amountNgn, rate, asset);
     wallet.balances[asset] = Number(((wallet.balances[asset] ?? 0) + amountUsdc).toFixed(4));
     if (asset === "USDG") wallet.usdgAtaInitialized = true;
 
@@ -371,7 +352,7 @@ export async function POST(request: NextRequest) {
         body.routeLabel ??
         (isReceive
           ? "Solana Pay QR"
-          : `Lazy ${getTokenProgramForAsset(asset)} ATA · Rent covered`),
+          : "Wallet deposit"),
       reference,
       idempotencyKey: `gbam_in_${reference}`,
       solanaSignature: generateDemoSignature(`in_${reference}`),
