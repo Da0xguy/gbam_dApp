@@ -289,6 +289,12 @@ export function LandingExperience() {
             ref={(el) => {
               panelRefs.current[idx] = el;
             }}
+            aria-hidden={idx !== 0}
+            style={{
+              opacity: idx === 0 ? 1 : 0,
+              transform: "translate3d(0, 0, 0)",
+              pointerEvents: idx === 0 ? "auto" : "none",
+            }}
             className="absolute inset-0 flex flex-col items-center justify-end px-5 pb-[17vh] pt-32 text-center md:justify-center md:px-12 md:py-24 will-change-[opacity,transform]"
           >
             <div className="mx-auto flex w-full max-w-[680px] flex-col items-center">
