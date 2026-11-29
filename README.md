@@ -1,84 +1,60 @@
-# gbam
+# Gbam!
 
-gbam is a naira-first stablecoin wallet experience on Solana. It displays USDC and USDG balances with NGN pricing, supports direct Solana transfers and receive requests, and provides a Paystack bank-transfer onramp when the required services are configured.
+Gbam! is a non-custodial stablecoin wallet built on Solana to make digital-dollar payments practical for everyday life in Nigeria and beyond. People can hold USDC and USDG, view their balance in naira or other supported currencies, and send or receive stablecoins through a wallet address or supported handle.
 
-This repository contains a working application plus unfinished feature screens. Bank cash-out, airtime and bill payments, cards, cross-chain transfers, yield, swaps, Agent Pass spending, and payment-request settlement are not all available end to end. See [PRD.md](PRD.md) for the current status of each feature.
+**Open Gbam:** [gbam.up.railway.app](https://gbam.up.railway.app/)
 
-## Run locally
+## The problem
 
-Prerequisites: Node.js, pnpm, and credentials for the services you want to exercise.
+People who want to use stablecoins often face a gap between digital-dollar balances and the local payment methods they already use. Wallet addresses can be hard to share, transaction fees and token setup create friction, and it can be difficult to understand a dollar balance in familiar local-currency terms. Gbam brings these parts into one wallet experience, starting with Nigeria and designed to serve users beyond it as supported currencies and payment services expand.
 
-1. Install dependencies:
+## How Gbam helps
 
-   ```sh
-   pnpm install
-   ```
+Gbam gives each user a Solana wallet for supported stablecoins and presents the balance in naira or other supported currencies. Users can send and receive stablecoins directly on Solana, share their wallet address, or use a supported Gbam handle. Transaction activity gives users a place to review transfers and the status of bank deposits.
 
-2. Create a local `.env` from `.env.example`. Configure the matching public and server-side Privy credentials. Start with `SOLANA_NETWORK=devnet` and `PAYSTACK_MODE=test`.
+For bank funding, a user starts a naira deposit in the app and receives Paystack transfer instructions. After Paystack confirms the payment, Gbam requests a stablecoin release from its configured treasury to the user's wallet. A confirmed bank transfer and an on-chain stablecoin delivery are separate steps; the app reports delivery status so users can tell whether both have completed.
 
-3. Run the development server:
+## Why Solana
 
-   ```sh
-   pnpm dev
-   ```
+Solana is the settlement network for Gbam's wallet transfers and treasury releases. Its token programs support USDC and USDG, while on-chain transactions provide verifiable settlement records that can be inspected in a block explorer. Gbam uses Solana wallet infrastructure through Privy and supports sponsored fees for the bank-funding flow to reduce setup and transaction-cost friction for users.
 
-4. Open `http://localhost:3000` for the public landing page or `http://localhost:3000/app` for the wallet application.
+## Product capabilities
 
-The example environment file contains placeholders. Replace them with valid values for the services you enable. Never commit `.env`, API keys, Privy secrets, or treasury keypairs.
-
-## Commands
-
-| Command | Purpose |
+| Capability | Availability |
 | --- | --- |
-| `pnpm dev` | Start Next.js development server through `scripts/dev.mjs`. |
-| `pnpm lint` | Run TypeScript validation (`tsc --noEmit`). |
-| `pnpm build` | Build the production application. |
-| `pnpm start` | Start the production server on port 3000. |
-| `pnpm clean` | Remove generated `.next` and `dist` output. |
+| Privy sign-in and embedded Solana wallet | Available |
+| USDC and USDG balances with naira estimates | Available |
+| Send and receive supported stablecoins on Solana | Available |
+| Transaction activity and deposit status | Available |
+| Paystack bank-transfer funding | Integrated; delivery depends on treasury configuration, liquidity, and settlement availability |
+| Bank cash-out, cards, airtime and bills, and Earn features | Planned; not yet available as completed services |
 
-## Configuration
+## What happens during a bank deposit
 
-See `.env.example` for the complete variable list. Important groups:
+1. The user chooses an asset and enters a naira amount.
+2. Gbam obtains Paystack bank-transfer instructions and displays the payment reference and amount.
+3. Paystack confirms the incoming transfer.
+4. Gbam's server submits the corresponding stablecoin release to the Solana treasury program.
+5. Once the transaction confirms, the stablecoins appear in the user's wallet and the activity record is updated.
 
-- **Privy:** `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_ID`, `PRIVY_APP_SECRET`. The public and server IDs must identify the same Privy app.
-- **Solana:** `SOLANA_NETWORK` selects `devnet`, `testnet`, or `mainnet`; optional RPC and mint overrides use a network suffix.
-- **Pricing:** optional Twelve Data and CoinGecko keys provide FX and stablecoin market prices. The app has a public FX fallback; live pricing may be unavailable if providers fail.
-- **Paystack:** set `PAYSTACK_MODE` to `test` or `live`, then provide the matching secret and webhook keys. Paystack mode is independent of the Solana cluster.
-- **Treasury:** the settlement program ID, instance ID, and settlement keypair are network-specific. Keep keypairs server-only and use devnet credentials while developing.
-- **Helius:** optional network-specific webhook authentication values enable pushed activity updates. RPC polling works without Helius.
+If the bank transfer is confirmed but the treasury release is delayed, users should not send another transfer for the same deposit. The deposit can be checked again after the settlement issue is resolved.
 
-Paystack onramp delivery also needs a valid treasury configuration, deployed program, funded asset vault, and funded settlement authority. Live Paystack credentials alone do not make the onramp safe or operational.
+## Solana addresses
 
-## Feature status
+The following program, token, and treasury accounts are configured for **Solana Devnet**. Solscan links open the Devnet view.
 
-| Area | Current status |
-| --- | --- |
-| Privy sign-in and embedded Solana wallet | Implemented; requires matching dashboard and environment configuration. |
-| USDC/USDG balances and transaction activity | Reads configured Solana cluster; local JSON store supplements indexed activity. |
-| Solana send and receive QR | Implemented for supported Solana transfers and receive requests. |
-| NGN bank-transfer onramp | Paystack and treasury settlement code exists; depends on configuration and funded treasury. |
-| Bank cash-out | UI says Coming soon; app-side offramp and bank payout integration are not connected. |
-| Airtime, data, electricity | UI says Coming soon; no payment is taken from this screen. |
-| Cards | Coming soon. |
-| Cross-chain transfer | Not enabled. |
-| Earn: yield, swaps, Agent Pass spending, request settlement | UI/code exists, but the wallet settlement actions are not connected. Agent Pass and request records are currently app-store records. |
+| Account | Address | Explorer |
+| --- | --- | --- |
+| Gbam treasury program | `BYD4yHtXREqoVtPc9rZYUG5azjY3f8YXwWjpafeMJjmd` | [View program](https://solscan.io/account/BYD4yHtXREqoVtPc9rZYUG5azjY3f8YXwWjpafeMJjmd?cluster=devnet) |
+| Treasury configuration | `wyxixXCS25U2oKt7XFoDxJ5G7Y9xFHgmrh1UUL9xvoM` | [View account](https://solscan.io/account/wyxixXCS25U2oKt7XFoDxJ5G7Y9xFHgmrh1UUL9xvoM?cluster=devnet) |
+| Treasury vault authority | `CU2XsMY2JxjvUHMtS8chPcFqEYQasZxo8cWnd3tEMsy6` | [View account](https://solscan.io/account/CU2XsMY2JxjvUHMtS8chPcFqEYQasZxo8cWnd3tEMsy6?cluster=devnet) |
+| USDC mint | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` | [View token](https://solscan.io/token/4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU?cluster=devnet) |
+| USDG mint | `4F6PM96JJxngmHnZLBh9n58RH4aTVNWvDs2nuwrT5BP7` | [View token](https://solscan.io/token/4F6PM96JJxngmHnZLBh9n58RH4aTVNWvDs2nuwrT5BP7?cluster=devnet) |
+| USDC treasury vault | `AnDnG31iMDUTs5Dxx3Jw3BXQMZWC2iBWRusQDPZ9e8Cn` | [View token account](https://solscan.io/account/AnDnG31iMDUTs5Dxx3Jw3BXQMZWC2iBWRusQDPZ9e8Cn?cluster=devnet) |
+| USDG treasury vault | `C5ZGvMnzckff4fPZkkCDT1RkW55Ejavg4attVHqSKhJ1` | [View token account](https://solscan.io/account/C5ZGvMnzckff4fPZkkCDT1RkW55Ejavg4attVHqSKhJ1?cluster=devnet) |
 
-## Repository map
+These addresses are for Solana Devnet. Treasury vault addresses are tied to a specific treasury configuration, so they should not be assumed to represent another deployment. No mainnet treasury addresses are published here.
 
-- `src/app` — Next.js App Router pages and API routes.
-- `src/components` — landing experience, wallet UI, transaction panels, and dialogs.
-- `src/lib` — Privy, Solana, pricing, Paystack, treasury, and local persistence helpers.
-- `gbam/programs/gbam-treasury` — Anchor treasury program source.
-- `scripts` — development server and treasury setup scripts.
-- `docs` — focused implementation and protocol notes.
-- `.data/gbam-store-v2.json` — local application store created at runtime; not a production shared database.
+## Built with
 
-## Project documents
-
-- [Product requirements](PRD.md)
-- [Architecture](ARCHITECTURE.md)
-- [Development plan](DEV_PLAN.md)
-- [Build context memory](Build-Context-Memory.json)
-- [Treasury program notes](docs/treasury-program-spec.md)
-- [Privy and SNS onboarding](docs/privy-sns-onboarding.md)
-- [Solana activity sync](docs/solana-activity.md)
+Gbam! brings together Solana, Privy wallet infrastructure, and Paystack bank-transfer payments. The web application is built with Next.js, TypeScript, and Tailwind CSS.
